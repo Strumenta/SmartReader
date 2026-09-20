@@ -183,13 +183,15 @@ namespace SmartReader
             {
                 if (img.GetAttribute("src") is { Length: > 0 } src)
                 {
-                    long size = 0;
+                    // src may still be an invalid URI (e.g. a fragment "#id"
+                    // that FixRelativeUris intentionally leaves untouched)
+                    if (!Uri.TryCreate(Uri.ToAbsoluteURI(src), UriKind.Absolute, out var imageUri))
+                        continue;
 
-                    var imageUri = new Uri(src);
+                    long size = 0;
 
                     try
                     {
-                        imageUri = new Uri(Uri.ToAbsoluteURI(imageUri.ToString()));
                         size = await _reader!.GetImageSizeAsync(imageUri);
                     }
                     catch { }
@@ -240,17 +242,34 @@ namespace SmartReader
             if (base64Index < 0)
                 return false;
 
-            string base64Part = value.Substring(base64Index + ";base64,".Length);
+            // validate the payload without decoding it: decoding would allocate
+            // a byte array almost as big as the whole image just for a check
+            int dataChars = 0;
+            int padding = 0;
 
-            try
+            for (int i = base64Index + ";base64,".Length; i < value.Length; i++)
             {
-                Convert.FromBase64String(base64Part);
-                return true;
+                char c = value[i];
+
+                if (c == '=')
+                {
+                    padding++;
+                }
+                else if (char.IsWhiteSpace(c))
+                {
+                    continue;
+                }
+                else if (padding > 0 || !(c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '+' or '/'))
+                {
+                    return false;
+                }
+                else
+                {
+                    dataChars++;
+                }
             }
-            catch
-            {
-                return false;
-            }
+
+            return dataChars > 0 && padding <= 2 && (dataChars + padding) % 4 == 0;
         }
 
         /// <summary>
@@ -266,15 +285,17 @@ namespace SmartReader
 
             foreach (var img in _element.GetElementsByTagName("img"))
             {
-                if (img.GetAttribute("src") is string src)
+                if (img.GetAttribute("src") is { Length: > 0 } src)
                 {
                     // ignore base64 images as they are already .... base64 images
                     if (IsBase64ImageDataUri(src))
                     {
                         continue;
                     }
-                    var imageUri = new Uri(src);
-                    
+
+                    if (!Uri.TryCreate(Uri.ToAbsoluteURI(src), UriKind.Absolute, out var imageUri))
+                        continue;
+
                     try
                     {
                         // download image

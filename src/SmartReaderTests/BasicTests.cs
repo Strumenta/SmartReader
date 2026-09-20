@@ -506,6 +506,92 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public async Task TestGetImagesSkipsMalformedUris()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body>
+                    <p>This is a paragraph with some text.</p>
+                    <p>An image whose src is not a URI <img src=""#just-a-fragment""></img>.</p>
+                    <p>A regular image <img src=""https://localhost/big_image.jpg""></img>.</p>
+               </body>
+               </html>");
+
+            var mockHttp = new MockHttpMessageHandler();
+
+            mockHttp.When(HttpMethod.Head, "https://localhost/big_image.jpg")
+                .Respond("image/jpeg", File.OpenRead(Path.Combine("..", "..", "..", "test-images", "big_image.jpg")));
+
+            var reader = new Reader("https://localhost/article");
+
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                "Nobody", doc.Body, new Metadata(), true, reader);
+
+            var images = await article.GetImagesAsync(minSize: 0);
+
+            Assert.Single(images);
+            Assert.Equal("https://localhost/big_image.jpg", images[0].Source!.ToString());
+        }
+
+        [Fact]
+        public async Task TestConvertImagesSkipsMalformedUris()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body>
+                    <p>This is a paragraph with some text.</p>
+                    <p>An image whose src is not a URI <img src=""#just-a-fragment""></img>.</p>
+                    <p>A regular image <img src=""https://localhost/big_image.jpg""></img>.</p>
+               </body>
+               </html>");
+
+            var mockHttp = new MockHttpMessageHandler();
+
+            mockHttp.When("https://localhost/big_image.jpg")
+                .Respond("image/jpeg", File.OpenRead(Path.Combine("..", "..", "..", "test-images", "big_image.jpg")));
+
+            var reader = new Reader("https://localhost/article");
+
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                "Nobody", doc.Body, new Metadata(), true, reader);
+
+            await article.ConvertImagesToDataUriAsync(minSize: 0);
+
+            // the malformed src is left alone, the good image was converted
+            Assert.Contains("src=\"#just-a-fragment\"", article.Content);
+            Assert.Contains("src=\"data:image/jpeg", article.Content);
+        }
+
+        [Fact]
+        public async Task TestConvertImagesPreservesInvalidBase64DataUri()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body>
+                    <p>This is a paragraph with some text.</p>
+                    <p>An image with an invalid base64 payload <img src=""data:image/png;base64,not-valid-base64!!!""></img>.</p>
+               </body>
+               </html>");
+
+            var reader = new Reader("https://localhost/article");
+
+            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                "Nobody", doc.Body, new Metadata(), true, reader);
+
+            await article.ConvertImagesToDataUriAsync(minSize: 0);
+
+            // it is not a base64 image, so we try (and fail) to download it: the image is kept
+            Assert.Contains("src=\"data:image/png;base64,not-valid-base64!!!\"", article.Content);
+        }
+
+        [Fact]
         public void TestPlaintextConversion()
         {
             // creating element
