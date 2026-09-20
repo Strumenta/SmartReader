@@ -447,24 +447,31 @@ namespace SmartReader
 
                         if (root.TryGetProperty("author", out value))
                         {
-                            if (value.ValueKind == JsonValueKind.Object)
+                            if (value.ValueKind == JsonValueKind.Object
+                                && value.TryGetProperty("name", out JsonElement authorName)
+                                && authorName.ValueKind == JsonValueKind.String)
                             {
-                                jsonLDMetadata["jsonld:author"] = value.GetProperty("name").GetString()!.Trim();
+                                jsonLDMetadata["jsonld:author"] = authorName.GetString()!.Trim();
                             }
-                            else if (value.ValueKind == JsonValueKind.Array
-                                     && value.EnumerateArray().ElementAt(0).GetProperty("name").ValueKind ==
-                                     JsonValueKind.String)
+                            else if (value.ValueKind == JsonValueKind.String)
                             {
-                                var authors = root.GetProperty("author").EnumerateArray();
+                                jsonLDMetadata["jsonld:author"] = value.GetString()!.Trim();
+                            }
+                            else if (value.ValueKind == JsonValueKind.Array)
+                            {
                                 var byline = new List<string>();
-                                foreach (var author in authors)
+                                foreach (var author in value.EnumerateArray())
                                 {
-                                    if (author.TryGetProperty("name", out value)
-                                        && value.ValueKind == JsonValueKind.String)
-                                        byline.Add(value.GetString()!.Trim());
+                                    if (author.ValueKind == JsonValueKind.String)
+                                        byline.Add(author.GetString()!.Trim());
+                                    else if (author.ValueKind == JsonValueKind.Object
+                                        && author.TryGetProperty("name", out JsonElement arrayAuthorName)
+                                        && arrayAuthorName.ValueKind == JsonValueKind.String)
+                                        byline.Add(arrayAuthorName.GetString()!.Trim());
                                 }
 
-                                jsonLDMetadata["jsonld:author"] = String.Join(", ", byline);
+                                if (byline.Count > 0)
+                                    jsonLDMetadata["jsonld:author"] = String.Join(", ", byline);
                             }
                         }
 
@@ -475,21 +482,31 @@ namespace SmartReader
                         }
 
                         if (root.TryGetProperty("publisher", out value)
-                            && value.ValueKind == JsonValueKind.Object)
+                            && value.ValueKind == JsonValueKind.Object
+                            && value.TryGetProperty("name", out JsonElement publisherName)
+                            && publisherName.ValueKind == JsonValueKind.String)
                         {
-                            jsonLDMetadata["jsonld:siteName"] = value.GetProperty("name").GetString()!.Trim();
+                            jsonLDMetadata["jsonld:siteName"] = publisherName.GetString()!.Trim();
                         }
 
                         if (root.TryGetProperty("datePublished", out value)
                             && value.ValueKind == JsonValueKind.String)
                         {
-                            jsonLDMetadata["jsonld:datePublished"] = value.GetProperty("datePublished").GetString()!;
+                            jsonLDMetadata["jsonld:datePublished"] = value.GetString()!;
                         }
 
-                        if (root.TryGetProperty("image", out value)
-                            && value.ValueKind == JsonValueKind.String)
+                        if (root.TryGetProperty("image", out value))
                         {
-                            jsonLDMetadata["jsonld:image"] = value.GetProperty("image").GetString()!;
+                            if (value.ValueKind == JsonValueKind.String)
+                            {
+                                jsonLDMetadata["jsonld:image"] = value.GetString()!;
+                            }
+                            else if (value.ValueKind == JsonValueKind.Object
+                                && value.TryGetProperty("url", out JsonElement imageUrl)
+                                && imageUrl.ValueKind == JsonValueKind.String)
+                            {
+                                jsonLDMetadata["jsonld:image"] = imageUrl.GetString()!;
+                            }
                         }
                     }
                     catch (Exception)

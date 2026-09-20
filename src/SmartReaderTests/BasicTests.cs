@@ -692,6 +692,102 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestGetMetadataDateFromJsonLD()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+					<script type=""application/ld+json"">
+					{
+						""@context"": ""http://schema.org""
+						,""@type"": ""NewsArticle""
+						,""headline"": ""Test Article""
+						,""datePublished"": ""2024-03-15""
+					}
+					</script>
+               </head>
+               <body></body>
+               </html>");
+
+            Assert.Equal(new DateTime(2024, 3, 15),
+                Readability.GetArticleMetadata(doc, new Uri("https://localhost/"), "", Readability.GetJSONLD(doc))
+                    .PublicationDate);
+        }
+
+        [Fact]
+        public void TestGetMetadataImageFromJsonLD()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+					<script type=""application/ld+json"">
+					{
+						""@context"": ""http://schema.org""
+						,""@type"": ""Article""
+						,""headline"": ""Test Article""
+						,""image"": ""https://example.com/image.jpg""
+					}
+					</script>
+               </head>
+               <body></body>
+               </html>");
+
+            Assert.Equal("https://example.com/image.jpg",
+                Readability.GetArticleMetadata(doc, new Uri("https://localhost/"), "", Readability.GetJSONLD(doc))
+                    .FeaturedImage);
+        }
+
+        [Fact]
+        public void TestGetMetadataAuthorWithoutNameDoesNotLoseOtherJsonLDMetadata()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+					<script type=""application/ld+json"">
+					{
+						""@context"": ""http://schema.org""
+						,""@type"": ""Article""
+						,""headline"": ""Test Article""
+						,""author"": {""@type"": ""Person""}
+						,""publisher"": {""@type"": ""Organization"", ""name"": ""Example Site""}
+						,""datePublished"": ""2024-03-15""
+					}
+					</script>
+               </head>
+               <body></body>
+               </html>");
+
+            var metadata = Readability.GetArticleMetadata(doc, new Uri("https://localhost/"), "", Readability.GetJSONLD(doc));
+
+            // the malformed author must not prevent extracting the other fields
+            Assert.Equal("Example Site", metadata.SiteName);
+            Assert.Equal(new DateTime(2024, 3, 15), metadata.PublicationDate);
+        }
+
+        [Fact]
+        public void TestGetMetadataImageObjectFromJsonLD()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+					<script type=""application/ld+json"">
+					{
+						""@context"": ""http://schema.org""
+						,""@type"": ""Article""
+						,""headline"": ""Test Article""
+						,""image"": {""@type"": ""ImageObject"", ""url"": ""https://example.com/image.jpg""}
+					}
+					</script>
+               </head>
+               <body></body>
+               </html>");
+
+            Assert.Equal("https://example.com/image.jpg",
+                Readability.GetArticleMetadata(doc, new Uri("https://localhost/"), "", Readability.GetJSONLD(doc))
+                    .FeaturedImage);
+        }
+
+        [Fact]
         public void TestForbiddenUrlLeadToFailureButNotException()
         {
             // creating element
