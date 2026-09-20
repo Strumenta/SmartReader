@@ -145,7 +145,6 @@ namespace SmartReader
             Uri = uri;
             Title = title;
             Content = "";
-            PublicationDate = new DateTime();
         }
 
         /// <summary>
@@ -157,7 +156,6 @@ namespace SmartReader
             Uri = uri;
             Title = title;
             Content = "";
-            PublicationDate = new DateTime();
             Errors.Add(exception);
         }
 

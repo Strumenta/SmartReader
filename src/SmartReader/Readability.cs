@@ -759,41 +759,41 @@ namespace SmartReader
             {
                 yield return values.TryGetValue("jsonld:datePublished", out var jsonLdDatePublished)
                              && DateTime.TryParse(jsonLdDatePublished, out date)
-                    ? date
-                    : DateTime.MinValue;
+                    ? (DateTime?)date
+                    : null;
 
                 yield return values.TryGetValue("article:published_time", out var articlePublishedTime)
                              && DateTime.TryParse(articlePublishedTime, out date)
-                    ? date
-                    : DateTime.MinValue;
+                    ? (DateTime?)date
+                    : null;
 
                 yield return values.TryGetValue("date", out var dateValue)
                              && DateTime.TryParse(dateValue, out date)
-                    ? date
-                    : DateTime.MinValue;
+                    ? (DateTime?)date
+                    : null;
 
                 yield return values.TryGetValue("datepublished", out var datePublishedValue)
                              && DateTime.TryParse(datePublishedValue, out date)
-                    ? date
-                    : DateTime.MinValue;
+                    ? (DateTime?)date
+                    : null;
 
                 yield return values.TryGetValue("weibo:article:create_at", out var weiboArticleCreateAt)
                              && DateTime.TryParse(weiboArticleCreateAt, out date)
-                    ? date
-                    : DateTime.MinValue;
+                    ? (DateTime?)date
+                    : null;
 
                 yield return values.TryGetValue("weibo:webpage:create_at", out var weiboWebPageCreateAt)
                              && DateTime.TryParse(weiboWebPageCreateAt, out date)
-                    ? date
-                    : DateTime.MinValue;
+                    ? (DateTime?)date
+                    : null;
 
                 yield return values.TryGetValue("parsely-pub-date", out var parselyPubDate)
                              && DateTime.TryParse(parselyPubDate, out date)
-                    ? date
-                    : DateTime.MinValue;
+                    ? (DateTime?)date
+                    : null;
             }
 
-            metadata.PublicationDate = DateHeuristics().FirstOrDefault(d => d != DateTime.MinValue);
+            metadata.PublicationDate = DateHeuristics().FirstOrDefault(d => d is not null);
 
             if (metadata.PublicationDate is null)
             {

@@ -592,6 +592,85 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestTimeToReadRoundsToNearestMinute()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            // 1600 letters / 960 letters-per-minute (default weight) = 1.67 minutes
+            var text = new string('a', 1600);
+            var doc = parser.ParseDocument($"<html><head></head><body><p>{text}</p></body></html>");
+
+            var reader = new Reader("https://localhost/article");
+
+            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                "Nobody", doc.Body, new Metadata(), true, reader);
+
+            // integer division truncated it to 1 minute
+            Assert.Equal(TimeSpan.FromMinutes(2), article.TimeToRead);
+        }
+
+        [Fact]
+        public void TestTimeToReadMinimumIsOneMinute()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><head></head><body><p>{new string('a', 10)}</p></body></html>");
+
+            var reader = new Reader("https://localhost/article");
+
+            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                "Nobody", doc.Body, new Metadata(), true, reader);
+
+            Assert.Equal(TimeSpan.FromMinutes(1), article.TimeToRead);
+        }
+
+        [Fact]
+        public void TestPublicationDateIsNullWhenArticleNotReadable()
+        {
+            var article = Reader.ParseArticle("https://localhost/", text: "<html><head></head><body></body></html>");
+
+            Assert.False(article.IsReadable);
+            Assert.Null(article.PublicationDate);
+        }
+
+        [Fact]
+        public void TestPublicationDateIsNullWhenParseFails()
+        {
+            var article = new Article(new Uri("https://localhost/article"), "Great article", new InvalidOperationException("test"));
+
+            Assert.False(article.IsReadable);
+            Assert.Null(article.PublicationDate);
+        }
+
+        [Fact]
+        public void TestAddOptionToRegularExpressionKeepsCompiled()
+        {
+            var reader = new Reader("https://localhost/article");
+
+            reader.AddOptionToRegularExpression(RegularExpressions.Positive, "mypositiveclass");
+
+            var field = typeof(Reader).GetField("RE_Positive",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var regex = (Regex)field!.GetValue(reader)!;
+
+            Assert.True(regex.Options.HasFlag(RegexOptions.Compiled));
+            Assert.Contains("mypositiveclass", regex.ToString());
+        }
+
+        [Fact]
+        public void TestReplaceRegularExpressionKeepsCompiled()
+        {
+            var reader = new Reader("https://localhost/article");
+
+            reader.ReplaceRegularExpression(RegularExpressions.Negative, "mynegativeclass");
+
+            var field = typeof(Reader).GetField("RE_Negative",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var regex = (Regex)field!.GetValue(reader)!;
+
+            Assert.True(regex.Options.HasFlag(RegexOptions.Compiled));
+            Assert.Equal("mynegativeclass", regex.ToString());
+        }
+
+        [Fact]
         public void TestPlaintextConversion()
         {
             // creating element

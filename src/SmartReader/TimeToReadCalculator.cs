@@ -41,9 +41,11 @@ namespace SmartReader
 
             int letterCount = article.Element?.TextContent.Count(x => x != ' ' && !char.IsPunctuation(x)) ?? 0;
 
-            var result = TimeSpan.FromMinutes(letterCount / weight);
+            // integer division would systematically underestimate the time
+            // (e.g. 1.9 minutes -> 1); round to the nearest minute instead
+            var minutes = Math.Max(1, Math.Round(letterCount / (double)weight, MidpointRounding.AwayFromZero));
 
-            return result > TimeSpan.Zero ? result : TimeSpan.FromMinutes(1);
+            return TimeSpan.FromMinutes(minutes);
         }
 
         private static int GetWeight(Article article)
