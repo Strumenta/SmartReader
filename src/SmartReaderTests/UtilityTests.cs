@@ -29,5 +29,38 @@ namespace SmartReaderTests
 
             Assert.Equal("", NodeUtility.GetDisplayFromStyle(style).ToString());
         }
+
+        [Theory]
+        [InlineData("display:none", "none")]
+        [InlineData("display: none", "none")]
+        [InlineData("display: none;", "none")]
+        [InlineData("color: red; display: none", "none")]
+        [InlineData("display: none; color: red", "none")]
+        [InlineData("DISPLAY: NONE", "NONE")]
+        [InlineData("display : none", "none")]
+        [InlineData("display: none !important", "none")]
+        [InlineData("display: block", "block")]
+        [InlineData("xdisplay: none", "")]
+        [InlineData("color: red", "")]
+        public void TestGetDisplayFromStyle(string style, string expected)
+        {
+            Assert.Equal(expected, NodeUtility.GetDisplayFromStyle(style).ToString());
+        }
+
+        [Theory]
+        [InlineData("display: none", true)]
+        [InlineData("display:none", true)]
+        [InlineData("visibility: hidden", true)]
+        [InlineData("visibility: collapse", true)]
+        [InlineData("display: block", false)]
+        [InlineData("xdisplay: none", false)]
+        [InlineData("color: red", false)]
+        public void TestIsHidden(string style, bool expected)
+        {
+            var parser = new AngleSharp.Html.Parser.HtmlParser();
+            var doc = parser.ParseDocument($"<html><body><div style=\"{style}\"></div></body></html>");
+
+            Assert.Equal(expected, NodeUtility.IsHidden(doc.Body.FirstElementChild));
+        }
     }
 }
