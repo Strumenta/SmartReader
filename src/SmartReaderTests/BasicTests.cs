@@ -10,6 +10,7 @@ using AngleSharp.Dom;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
@@ -785,6 +786,111 @@ namespace SmartReaderTests
             Assert.Equal("https://example.com/image.jpg",
                 Readability.GetArticleMetadata(doc, new Uri("https://localhost/"), "", Readability.GetJSONLD(doc))
                     .FeaturedImage);
+        }
+
+        private static HttpResponseMessage HtmlResponse(byte[] bytes, string contentType)
+        {
+            var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(contentType);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }
+
+        private static byte[] Latin1ArticleBytes()
+        {
+            var paragraph = string.Concat(Enumerable.Repeat(
+                "Tésto àccentàto con mólte lettère accentàte, usàto per verificàre il chàrset. ", 12));
+            var html = $"<html><head><title>Articolo</title></head><body><article><p>{paragraph}</p></article></body></html>";
+            return Encoding.GetEncoding("iso-8859-1").GetBytes(html);
+        }
+
+        [Fact]
+        public async Task TestCharsetFromHeaderIsApplied()
+        {
+            var bytes = Latin1ArticleBytes();
+
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/article")
+                .Respond(_ => HtmlResponse(bytes, "text/html; charset=iso-8859-1"));
+
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = await new Reader("https://localhost/article").GetArticleAsync();
+
+            Assert.True(article.Completed);
+            Assert.DoesNotContain('\uFFFD', article.TextContent);
+            Assert.Contains("àccentàto", article.TextContent);
+        }
+
+        /// <summary>
+        /// A stream wrapper that is not a <see cref="MemoryStream"/>, to simulate
+        /// the stream returned by a real HTTP connection.
+        /// </summary>
+        private sealed class NonMemoryStream : Stream
+        {
+            private readonly MemoryStream _inner;
+            public NonMemoryStream(byte[] bytes) => _inner = new MemoryStream(bytes);
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+
+        [Fact]
+        public async Task TestForceHeaderEncodingDoesNotThrow()
+        {
+            var bytes = Latin1ArticleBytes();
+
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/article")
+                .Respond(_ =>
+                {
+                    var content = new StreamContent(new NonMemoryStream(bytes));
+                    content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("text/html; charset=iso-8859-1");
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+                });
+
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var reader = new Reader("https://localhost/article") { ForceHeaderEncoding = true };
+            var article = await reader.GetArticleAsync();
+
+            Assert.True(article.Completed);
+            Assert.DoesNotContain('\uFFFD', article.TextContent);
+            Assert.Contains("àccentàto", article.TextContent);
+        }
+
+        private sealed class RedirectedResponseHandler : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var paragraph = string.Concat(Enumerable.Repeat(
+                    "Some long enough text to be considered the main content of the article. ", 12));
+                var html = $"<html><head><title>Test</title></head><body><article><p>{paragraph}</p><p><a href=\"relative/link\">A relative link</a></p></article></body></html>";
+
+                var response = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(html, Encoding.UTF8, "text/html"),
+                    RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://localhost/final/page.html")
+                };
+                return Task.FromResult(response);
+            }
+        }
+
+        [Fact]
+        public async Task TestRelativeLinksUseFinalUriAfterRedirect()
+        {
+            Reader.SetBaseHttpClientHandler(new RedirectedResponseHandler());
+
+            var article = await new Reader("https://localhost/original").GetArticleAsync();
+
+            Assert.True(article.Completed);
+            Assert.Contains("https://localhost/final/relative/link", article.Content);
         }
 
         [Fact]

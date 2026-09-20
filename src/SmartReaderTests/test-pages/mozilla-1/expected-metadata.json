@@ -9,7 +9,6 @@
   "siteName": "Mozilla",
   "featuredImage": "https://mozorg.cdn.mozilla.net/media/img/firefox/template/page-image.af8027a425de.png",
   "alternativeLanguageUris": {
-    "en": "https://www.mozilla.org/en-US/firefox/desktop/customize/",
     "af": "https://www.mozilla.org/af/firefox/desktop/customize/",
     "an": "https://www.mozilla.org/an/firefox/desktop/customize/",
     "ar": "https://www.mozilla.org/ar/firefox/desktop/customize/",
@@ -28,6 +27,7 @@
     "dsb": "https://www.mozilla.org/dsb/firefox/desktop/customize/",
     "el": "https://www.mozilla.org/el/firefox/desktop/customize/",
     "en-GB": "https://www.mozilla.org/en-GB/firefox/desktop/customize/",
+    "en": "https://www.mozilla.org/en-US/firefox/desktop/customize/",
     "en-CA": "https://www.mozilla.org/en-US/firefox/desktop/customize/",
     "en-ZA": "https://www.mozilla.org/en-ZA/firefox/desktop/customize/",
     "eo": "https://www.mozilla.org/eo/firefox/desktop/customize/",

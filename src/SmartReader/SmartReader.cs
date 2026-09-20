@@ -27,7 +27,17 @@ namespace SmartReader
         private static Lazy<HttpMessageHandler> _httpClientHandler = new Lazy<HttpMessageHandler>(() => new HttpClientHandler());
         private string? _userAgent = "SmartReader Library";
 
+        static Reader()
+        {
+            // make encodings like windows-1252 available on .NET Core/.NET 5+,
+            // where only Unicode encodings are registered by default
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        }
+
         private readonly Uri uri;
+        // the uri actually returned by the server, which may differ from the
+        // requested one after redirects; used to resolve relative links
+        private Uri effectiveUri;
         private IHtmlDocument? doc;
         private string articleTitle;
         private string? articleByline;
@@ -235,13 +245,24 @@ namespace SmartReader
         public Reader(string uri)
         {
             this.uri = new Uri(uri);
+            effectiveUri = this.uri;
 
             articleTitle = "";
         }
-        
+
+        private IBrowsingContext CreateBrowsingContext()
+        {
+            // when the encoding is forced, the stream was already transcoded to UTF-8
+            // (see ApplyForcedEncoding), so no suggestion is needed
+            if (string.IsNullOrEmpty(charset) || ForceHeaderEncoding)
+                return BrowsingContext.New(Configuration.Default);
+
+            return BrowsingContext.New(Configuration.Default.With(new HeaderEncodingProvider(charset!)));
+        }
+
         private IHtmlDocument ParseDocument(string text)
         {
-            var context = BrowsingContext.New(Configuration.Default);
+            var context = CreateBrowsingContext();
             var parser = new HtmlParser(new HtmlParserOptions { IsScripting = true }, context);
 
             if (PreCleanPage)
@@ -263,7 +284,7 @@ namespace SmartReader
 
         private IHtmlDocument ParseDocument(Stream source)
         {
-            var context = BrowsingContext.New(Configuration.Default);
+            var context = CreateBrowsingContext();
             var parser = new HtmlParser(new HtmlParserOptions { IsScripting = true }, context);
 
             if (PreCleanPage)
@@ -290,7 +311,7 @@ namespace SmartReader
 
         private Task<IHtmlDocument> ParseDocumentAsync(Stream source, CancellationToken token)
         {
-            var context = BrowsingContext.New(Configuration.Default);
+            var context = CreateBrowsingContext();
             var parser = new HtmlParser(new HtmlParserOptions { IsScripting = true }, context);
 
             if (PreCleanPage)
@@ -326,6 +347,7 @@ namespace SmartReader
         public Reader(string uri, string text)
         {
             this.uri = new Uri(uri);
+            effectiveUri = this.uri;
 
             doc = ParseDocument(text);
 
@@ -343,6 +365,7 @@ namespace SmartReader
         public Reader(string uri, Stream source)
         {
             this.uri = new Uri(uri);
+            effectiveUri = this.uri;
 
             doc = ParseDocument(source);
 
@@ -360,6 +383,7 @@ namespace SmartReader
         public Reader(string uri, IHtmlDocument html)
         {
             this.uri = new Uri(uri);
+            effectiveUri = this.uri;
 
             doc = html;
 
@@ -455,62 +479,33 @@ namespace SmartReader
         {
             try
             {
-                if (doc is null)
-                {
-                    var stream = await GetStreamAsync(uri, token).ConfigureAwait(false);
-                    var context = string.IsNullOrEmpty(charset) ? BrowsingContext.New(Configuration.Default)
-                                                                : BrowsingContext.New(Configuration.Default.With(new HeaderEncodingProvider(charset!)));
-                    var parser = new HtmlParser(new HtmlParserOptions { IsScripting = true }, context);
+                await EnsureDocumentAsync(token).ConfigureAwait(false);
 
-                    // this is necessary because AngleSharp consider the encoding set in BrowsingContext
-                    // just as a suggestion. It can ignore it, if it believes it is wrong.
-                    // In case it ignores, it uses the default UTF8 encoding
-                    if (!string.IsNullOrEmpty(charset) && ForceHeaderEncoding)
-                    {
-                        var bytes = Encoding.Convert(Encoding.GetEncoding(charset), Encoding.UTF8, ((MemoryStream)stream).ToArray());
-                        stream = new MemoryStream(bytes);
-                    }
-
-                    doc = await ParseDocumentAsync(stream, token);
-                }
-            
                 return Parse(token);
             }
             catch(Exception ex)
             {
                 return new Article(uri, articleTitle, ex);
             }
-            
+
         }
 
         /// <summary>
         /// Read and parse the article from the given URI.
-        /// </summary>    
+        /// </summary>
+        /// <remarks>
+        /// The synchronous version blocks on the asynchronous HTTP request; prefer
+        /// <see cref="GetArticleAsync()"/> in contexts with a synchronization context
+        /// (e.g. classic ASP.NET or UI applications) to avoid deadlocks.
+        /// </remarks>
         /// <returns>
         /// An Article object with all the data extracted
-        /// </returns>    
+        /// </returns>
         public Article GetArticle()
         {
             try
             {
-                if (doc is null)
-                {
-                    var stream = GetStreamAsync(uri, CancellationToken.None).GetAwaiter().GetResult();
-                    var context = string.IsNullOrEmpty(charset) ? BrowsingContext.New(Configuration.Default)
-                                                                : BrowsingContext.New(Configuration.Default.With(new HeaderEncodingProvider(charset!)));
-                    var parser = new HtmlParser(new HtmlParserOptions { IsScripting = true }, context);
-
-                    // this is necessary because AngleSharp consider the encoding set in BrowsingContext
-                    // just as a suggestion. It can ignore it, if it believes it is wrong.
-                    // In case it ignores, it uses the default UTF8 encoding
-                    if (!string.IsNullOrEmpty(charset) && ForceHeaderEncoding)
-                    {
-                        var bytes = Encoding.Convert(Encoding.GetEncoding(charset), Encoding.UTF8, ((MemoryStream)stream).ToArray());
-                        stream = new MemoryStream(bytes);
-                    }
-
-                    doc = ParseDocument(stream);
-                }
+                EnsureDocument();
 
                 return Parse(CancellationToken.None);
             }
@@ -518,6 +513,46 @@ namespace SmartReader
             {
                 return new Article(uri, articleTitle, ex);
             }
+        }
+
+        /// <summary>
+        /// Transcodes the buffered page content to UTF-8 when the user asked to
+        /// force the charset declared in the HTTP response header.
+        /// This is necessary because AngleSharp considers the encoding set in the
+        /// <see cref="IBrowsingContext"/> just as a suggestion and may ignore it.
+        /// </summary>
+        private Stream ApplyForcedEncoding(MemoryStream stream)
+        {
+            if (string.IsNullOrEmpty(charset) || !ForceHeaderEncoding)
+                return stream;
+
+            var utf8 = Encoding.Convert(Encoding.GetEncoding(charset), Encoding.UTF8, stream.ToArray());
+            stream.Dispose();
+            return new MemoryStream(utf8);
+        }
+
+        private async Task EnsureDocumentAsync(CancellationToken token)
+        {
+            if (doc is not null)
+                return;
+
+            var (stream, finalUri) = await GetStreamAsync(uri, token).ConfigureAwait(false);
+            if (!uri.Equals(finalUri))
+                effectiveUri = finalUri;
+
+            doc = await ParseDocumentAsync(ApplyForcedEncoding(stream), token);
+        }
+
+        private void EnsureDocument()
+        {
+            if (doc is not null)
+                return;
+
+            var (stream, finalUri) = GetStreamAsync(uri, CancellationToken.None).GetAwaiter().GetResult();
+            if (!uri.Equals(finalUri))
+                effectiveUri = finalUri;
+
+            doc = ParseDocument(ApplyForcedEncoding(stream));
         }
 
         /// <summary>
@@ -564,9 +599,7 @@ namespace SmartReader
             {
                 var smartReader = new Reader(uri).SetCustomUserAgent(userAgent);
 
-                var stream = smartReader.GetStreamAsync(new Uri(uri), CancellationToken.None).GetAwaiter().GetResult();
-                
-                smartReader.doc = smartReader.ParseDocument(stream);
+                smartReader.EnsureDocument();
 
                 return smartReader.Parse(CancellationToken.None);
             }
@@ -628,7 +661,7 @@ namespace SmartReader
         private void PostProcessContent(IElement articleContent)
         {
             // Readability cannot open relative uris so we convert them to absolute uris.
-            Readability.FixRelativeUris(articleContent, this.uri, this.doc!);
+            Readability.FixRelativeUris(articleContent, this.effectiveUri, this.doc!);
 
             Readability.SimplifyNestedElements(articleContent);
 
@@ -2362,18 +2395,18 @@ namespace SmartReader
             return new Article(uri, articleTitle, articleByline, articleDir, language, author, articleContent, metadata, isReadable, this);
         }
 
-        private async Task<Stream> GetStreamAsync(Uri resource, CancellationToken token)
+        private async Task<(MemoryStream Stream, Uri FinalUri)> GetStreamAsync(Uri resource, CancellationToken token)
         {
             using var httpClient = new HttpClient(_httpClientHandler.Value, false);
 
             httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(_userAgent);
 
-            var response = await httpClient.GetAsync(resource, token).ConfigureAwait(false);
+            using var response = await httpClient.GetAsync(resource, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
                 throw new HttpRequestException($"Cannot GET resource {resource}. StatusCode: {response.StatusCode}");
-            }            
+            }
 
             if (response.Content.Headers.TryGetValues("Content-Language", out var contentLanguageHeader))
             {
@@ -2382,17 +2415,28 @@ namespace SmartReader
 
             if (response.Content.Headers.TryGetValues("Content-Type", out var contentTypeHeader))
             {
-                string contentType = contentTypeHeader.First().ToLower();
+                string contentType = contentTypeHeader.First().ToLowerInvariant();
 
                 int charSetIndex = contentType.IndexOf("charset=");
 
                 if (charSetIndex != -1)
                 {
-                    charset = contentType.Substring(charSetIndex + 8);
+                    charset = contentType.Substring(charSetIndex + 8).Trim('"', ' ', '\'');
+
+                    int semicolonIndex = charset.IndexOf(';');
+                    if (semicolonIndex != -1)
+                        charset = charset.Substring(0, semicolonIndex).Trim();
                 }
             }
 
-            return await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            // buffer the content so the response (and the underlying connection)
+            // can be disposed deterministically
+            var stream = new MemoryStream();
+            await response.Content.CopyToAsync(stream).ConfigureAwait(false);
+            stream.Position = 0;
+
+            // the request uri reflects any redirect followed by the handler
+            return (stream, response.RequestMessage?.RequestUri ?? resource);
         }
 
         internal async Task<long> GetImageSizeAsync(Uri imageSrc)

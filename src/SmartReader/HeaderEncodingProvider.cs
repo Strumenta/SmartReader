@@ -15,8 +15,17 @@ namespace SmartReader
 
         public Encoding Suggest(string locale)
         {
-            // this method will return the provided encoding whatever the current locale            
-            return Encoding.GetEncoding(_charset);
+            // this method will return the provided encoding whatever the current locale;
+            // if the charset is not a valid encoding name, fall back to UTF-8,
+            // which is the default used by AngleSharp anyway
+            try
+            {
+                return Encoding.GetEncoding(_charset);
+            }
+            catch (ArgumentException)
+            {
+                return Encoding.UTF8;
+            }
         }
     }
 }
