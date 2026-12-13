@@ -10,7 +10,10 @@ All notable changes to this project will be documented in this file.
 - Fixed crash when handling images with invalid `src` URIs
 - Improved check for base64 image data URIs
 - `PublicationDate` is no longer set to `DateTime.MinValue` when no publication date is found
+- Added reading speed data for Korean (issue #72)
+- Changed `CharThreshold` and `ParagraphThreshold` to dictionaries with language-based values, like `MinContentLengthReadearable` (breaking change); added language-specific defaults for Chinese, Japanese and Korean to all three settings (issue #72)
 - No updates of Readability since last time
+
 
 ## 0.11.1 - 2026/07/25
 - Fixed bug in handling of base64 encoding of images (thanks to [Olivier Duhart](https://github.com/b3b00))

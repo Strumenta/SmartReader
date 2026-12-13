@@ -35,7 +35,7 @@ The keys of `MinContentLengthReaderable` should be the English name of languages
 };
 ```
 
-If you need to provide language-specific minimum content length, a good starting point may be the characters per minute settings in the `TimeToReadCalculator` class. These values represent how many characters per minute a reader of the language is typically able to read. We do not provide default values ourselves, because we do not have example articles to calculate meaningful values for each language.
+If you need to provide language-specific minimum content length, a good starting point may be the characters per minute settings in the `TimeToReadCalculator` class. These values represent how many characters per minute a reader of the language is typically able to read. The library provides default values for Chinese, Japanese, and Korean, derived from the ratio between the reading speed of the language and of English; for other languages you can add your own values.
 
 ### Dealing with Long Extraction Time
 

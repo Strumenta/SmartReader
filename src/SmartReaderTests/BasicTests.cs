@@ -623,6 +623,39 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestTimeToReadUsesKoreanReadingSpeed()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            // 1200 letters / 600 characters-per-minute (Korean) = 2 minutes
+            var doc = parser.ParseDocument($"<html><head></head><body><p>{new string('a', 1200)}</p></body></html>");
+
+            var reader = new Reader("https://localhost/article");
+
+            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "ko",
+                "Nobody", doc.Body, new Metadata(), true, reader);
+
+            Assert.Equal(TimeSpan.FromMinutes(2), article.TimeToRead);
+        }
+
+        [Fact]
+        public void TestIsReadableUsesLanguageSpecificContentLength()
+        {
+            // 450 characters of content: too short to be readerable for English
+            // (minimum content length 140), but enough for Chinese (minimum 35)
+            var text = new string('的', 450);
+
+            var articleZh = Reader.ParseArticle("https://localhost/",
+                text: $"<html lang=\"zh\"><body><p>{text}</p></body></html>");
+
+            Assert.True(articleZh.IsReadable);
+
+            var articleEn = Reader.ParseArticle("https://localhost/",
+                text: $"<html lang=\"en\"><body><p>{text}</p></body></html>");
+
+            Assert.False(articleEn.IsReadable);
+        }
+
+        [Fact]
         public void TestPublicationDateIsNullWhenArticleNotReadable()
         {
             var article = Reader.ParseArticle("https://localhost/", text: "<html><head></head><body></body></html>");

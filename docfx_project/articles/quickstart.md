@@ -88,16 +88,17 @@ The following settings on the `Reader` class can be modified:
 - `Action<string>` **LoggerDelegate** <br>A delegate function that accepts a string as an argument; it will receive log messages.<br>*Default: does not do anything*
 - `ReportLevel` **Logging** <br>Level of information written with the `LoggerDelegate`. Valid values are from the `ReportLevel` enum: `Issue` or `Info`. The first level logs only errors or issues that could prevent correctly obtaining an article. The second level logs all information needed to debug a problematic article.<br>*Default: ReportLevel.Issue*
 - `bool` **ContinueIfNotReadable** <br> T The library attempts to determine if it will find an article before actually trying to do so. This option decides whether to continue if the library heuristics fail. This value is ignored if Debug is set to true.<br> *Default: true*
-- `int` **CharThreshold** <br>The minimum number of characters an article must have to return a result.<br>*Default: 500*
+- `Dictionary<string, int>` **CharThreshold** <br>The minimum number of characters an article must have to return a result.<br> You can provide a dictionary with values based on language.<br> *Default: 500 (125 for Chinese, 175 for Japanese, 300 for Korean)*
 - `bool` **KeepClasses** <br>Whether to preserve or clean CSS classes.<br>*Default: false*
 - `String[]` **ClassesToPreserve** <br>The CSS classes that must be preserved in the article, if we opt to not keep all of them.<br>*Default: ["page"]*
 - `bool` **DisableJSONLD** <br> The library looks first at JSON-LD to determine metadata. This setting gives you the option to disable it.<br> *Default: false*
-- `Dictionary<string, int>` **MinContentLengthReadearable** <br> The minimum node content length used to decide if the document is readerable (i.e., the library will find something useful)<br> You can provide a dictionary with values based on language.<br> *Default: 140*
+- `Dictionary<string, int>` **MinContentLengthReadearable** <br> The minimum node content length used to decide if the document is readerable (i.e., the library will find something useful)<br> You can provide a dictionary with values based on language.<br> *Default: 140 (35 for Chinese, 50 for Japanese, 85 for Korean)*
+
 - `int` **MinScoreReaderable** <br> The minumum cumulated 'score' used to determine if the document is readerable<br> *Default: 20*
 - `Func<IElement, bool>` **IsNodeVisible** <br> The function used to determine if a node is visible. Used in the process of determining if the document is readerable.<br> *Default: NodeUtility.IsProbablyVisible*
 - `bool` **ForceHeaderEncoding** <br>Whether to force the encoding provided in the response header. This will convert the stream to the encoding set in the header before passing it to the HTML parser<br>*Default: false*
 - `int` **AncestorsDepth** <br>The default level of depth a node must have to be used for scoring. Nodes without as many ancestors as this level are not counted<br>*Default: 5*
-- `int` **ParagraphThreshold** <br>The default number of characters a node must have to be used for scoring.<br>*Default: 25*
+- `Dictionary<string, int>` **ParagraphThreshold** <br>The minimum number of characters a node must have in order to be used for scoring.<br> You can provide a dictionary with values based on language.<br> *Default: 25 (6 for Chinese, 9 for Japanese, 15 for Korean)*
 - `double` **LinkDensityModifier**<br> A number that is added to the base link density threshold during the shadiness checks. This can be used to penalize nodes with a high link density or vice versa.<br>*Default: 0.0*
 - `bool` **PreCleanPage** <br>Some pages have structural issues that harms performance, such as hundred of thousands of empty paragraph nodes. This flag activates heuristics to pre-clean the page before it is analyzed by the library. In practice, the current implementation
 just eliminates empty paragraph nodes.<br>*Default: false*
@@ -110,7 +111,7 @@ The scoring algorithm assigns a score to each valid node, then determines the be
 - `bool` **Completed**<br>Indicate whether we completed the process without getting an Exception (for instance, the HTTP request returned 403 Forbidden)
 - `List<Exception>` **Errors**<br>The list of errors generated during the process style or design.
 
-The settings <code>ParagraphThreshold</code>, <code>MinContentLengthReadearable</code>, and <code>CharThreshold</code> should be customized for content written in non-alphabetical languages.
+The settings <code>ParagraphThreshold</code>, <code>MinContentLengthReadearable</code>, and <code>CharThreshold</code> have language-specific defaults for non-alphabetical languages (Chinese, Japanese, and Korean), which you can customize through the dictionaries themselves.
 
 ## Article Model
 
