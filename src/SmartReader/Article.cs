@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 using AngleSharp.Dom;
@@ -163,10 +164,11 @@ namespace SmartReader
         /// Finds images contained in the article.
         /// </summary>
         /// <param name="minSize">The minium size in bytes to be considered a image.</param>
+        /// <param name="cancellationToken">a token to govern the cancellation of the operation.</param>
         /// <returns>
         /// A Task object with the images found
         /// </returns>
-        public async Task<IReadOnlyList<Image>> GetImagesAsync(long minSize = 75_000)
+        public async Task<IReadOnlyList<Image>> GetImagesAsync(long minSize = 75_000, CancellationToken cancellationToken = default)
         {
             var imgs = _element?.GetElementsByTagName("img");
 
@@ -179,6 +181,8 @@ namespace SmartReader
 
             foreach (var img in imgs)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 if (img.GetAttribute("src") is { Length: > 0 } src)
                 {
                     // src may still be an invalid URI (e.g. a fragment "#id"
@@ -190,8 +194,9 @@ namespace SmartReader
 
                     try
                     {
-                        size = await _reader!.GetImageSizeAsync(imageUri);
+                        size = await _reader!.GetImageSizeAsync(imageUri, cancellationToken);
                     }
+                    catch (OperationCanceledException) { throw; }
                     catch { }
 
                     string? description = img.GetAttribute("alt");

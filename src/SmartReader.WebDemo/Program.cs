@@ -13,6 +13,7 @@ namespace SmartReader.WebDemo
     {
         public static void Main(string[] args)
         {
+            Reader.SetBaseHttpClientHandler(SafeFetchHandler.Create());
             CreateHostBuilder(args).Build().Run();
         }
 

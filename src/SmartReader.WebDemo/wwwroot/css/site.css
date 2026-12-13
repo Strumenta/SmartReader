@@ -27,3 +27,7 @@ html {
 #articleContentHtml {
     overflow-x: scroll;
 }
+
+#articleContentText {
+    white-space: pre-line;
+}

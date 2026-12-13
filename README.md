@@ -73,7 +73,7 @@ If the server responds with a redirect, the final URI is used to resolve the rel
 ###  Getting Images
 
 On the `Article` object you can call `GetImagesAsync` to obtain a Task for a list of `Image` objects, representing the images found in the extracted article. The method is async because it makes HEAD Requests, to obtain the size of the images and only returns the ones that are bigger than the specified size. The size by default is 75KB.
-This is done to exclude things such as images used in the UI.
+This is done to exclude things such as images used in the UI. An optional `cancellationToken` parameter allows you to cancel the operation.
 
 On the `Article` object you can also call `ConvertImagesToDataUriAsync` to inline the images found in the article using the [data URI scheme](https://en.wikipedia.org/wiki/Data_URI_scheme). The method is async. This will insert the images into the `Content` property of the `Article`. This may significantly increase the size of `Content`.
 

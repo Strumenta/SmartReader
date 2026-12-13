@@ -1,11 +1,11 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Ganss.Xss;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging;
 using SmartReader.WebDemo.Models;
 
@@ -25,24 +25,64 @@ namespace SmartReader.WebDemo.Controllers
             return View();
         }
 
-        public JsonResult Analyze(string url)
+        [EnableRateLimiting("analyze")]
+        public async Task<JsonResult> Analyze(string url, CancellationToken cancellationToken)
         {
-            Reader sr = new Reader(url);
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(uri.UserInfo))
+            {
+                return Json(new { error = "Please provide a valid http(s) URL." });
+            }
 
-            Article article = sr.GetArticle();
-            var images = article.GetImagesAsync();
-            images.Wait();
+            Article article;
+
+            try
+            {
+                using var sr = new Reader(uri.AbsoluteUri);
+                article = await sr.GetArticleAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Analyze failed for {Url}", uri);
+                return Json(new { error = "The analysis failed." });
+            }
 
             // since this demo will be published, it's better to sanitize the content shown
             var sanitizer = new HtmlSanitizer();
-            string Content = sanitizer.Sanitize(article.Content);
+            string content = sanitizer.Sanitize(article.Content);
+
+            string images;
+            try
+            {
+                using var imageCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                imageCts.CancelAfter(TimeSpan.FromSeconds(15));
+
+                var found = await article.GetImagesAsync(cancellationToken: imageCts.Token).ConfigureAwait(false);
+                images = $"{found.Count} images found";
+            }
+            catch (OperationCanceledException)
+            {
+                images = "image search timed out";
+            }
 
             return Json(new
             {
-                article = article,
-                content = Content,
-                images = $"{images.Result.Count()} images found",
-                log = sr.LoggerDelegate.ToString()
+                isReadable = article.IsReadable,
+                title = article.Title,
+                dir = article.Dir,
+                featuredImage = article.FeaturedImage,
+                byline = article.Byline,
+                author = article.Author,
+                publicationDate = article.PublicationDate,
+                language = article.Language,
+                length = article.Length,
+                excerpt = article.Excerpt,
+                timeToRead = article.TimeToRead,
+                textContent = article.TextContent,
+                content,
+                images,
+                error = article.Completed ? null : $"Could not extract the article: {article.Errors.FirstOrDefault()?.Message}"
             });
         }
 

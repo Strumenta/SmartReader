@@ -2438,7 +2438,7 @@ namespace SmartReader
             return (stream, response.RequestMessage?.RequestUri ?? resource);
         }
 
-        internal async Task<long> GetImageSizeAsync(Uri imageSrc)
+        internal async Task<long> GetImageSizeAsync(Uri imageSrc, CancellationToken cancellationToken = default)
         {
             using var httpClient = new HttpClient(_httpClientHandler.Value, false);
 
@@ -2446,7 +2446,7 @@ namespace SmartReader
 
             var headRequest = new HttpRequestMessage(HttpMethod.Head, imageSrc);
 
-            using var response = await httpClient.SendAsync(headRequest, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            using var response = await httpClient.SendAsync(headRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
             long size = 0;
 

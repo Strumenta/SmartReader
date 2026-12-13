@@ -38,7 +38,7 @@ The library attempts to detect the correct encoding of the text, provided the co
 
 ### Getting Images
 
-You can call `GetImagesAsync` on the `Article` object to obtain a Task that returns a list of `Image` objects, representing the images found in the extracted article. This method is async because it makes HEAD requests to determine the size of the images; it only returns those larger than the specified size. The default size is 75KB. This filtering is done to exclude elements such as UI icons.
+You can call `GetImagesAsync` on the `Article` object to obtain a Task that returns a list of `Image` objects, representing the images found in the extracted article. This method is async because it makes HEAD requests to determine the size of the images; it only returns those larger than the specified size. The default size is 75KB. This filtering is done to exclude elements such as UI icons. An optional `cancellationToken` parameter allows you to cancel the operation.
 
 You can also call `ConvertImagesToDataUriAsync` on the `Article` object to inline the images found in the article using the [data URI scheme](https://en.wikipedia.org/wiki/Data_URI_scheme). The method is async. This inserts the images into the `Content` property of the `Article`, which may significantly increase its size.
 
