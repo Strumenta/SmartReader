@@ -1,3 +1,6 @@
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+using AngleSharp.Html.Parser;
 using SmartReader;
 using SmartReader.AdversarialHarness;
 using System;
@@ -92,6 +95,67 @@ namespace SmartReaderTests
             Assert.Equal("completed", outcome.Status);
             Assert.Equal(32, GetInt32Detail(outcome, "inputDepth"));
             Assert.Equal(256 * 1024, GetInt32Detail(outcome, "stackSize"));
+        }
+
+        [Fact]
+        public async Task TestDomDepthProbeCompletesOutOfProcessOnSmallStack()
+        {
+            var result = await RunHarnessAsync("dom-depth-probe", "50000", (256 * 1024).ToString());
+
+            Assert.Equal(0, result.ExitCode);
+            var outcome = DeserializeOutcome(result.StandardOutput);
+            Assert.Equal("completed", outcome.Status);
+            Assert.True(GetBooleanDetail(outcome, "articleCompleted"));
+            Assert.Equal(0, GetInt32Detail(outcome, "errorCount"));
+            Assert.Equal(50000, GetInt32Detail(outcome, "inputDepth"));
+            Assert.Equal(256 * 1024, GetInt32Detail(outcome, "stackSize"));
+        }
+
+        [Fact]
+        public void TestDeepDomInputIsFlattenedBeforeCustomOperations()
+        {
+            var document = CreateDeepDocumentIteratively(600);
+            int? maxDepthAtCustomOperation = null;
+            var reader = new Reader("https://example.com/deep/article", document);
+            reader.AddCustomOperationStart(element => maxDepthAtCustomOperation = GetMaxElementDepth(element));
+
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Empty(article.Errors);
+            Assert.Equal(511, maxDepthAtCustomOperation);
+            Assert.Contains("leaf", article.Content, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TestMaxTreeDepthIsConfigurable()
+        {
+            var document = CreateDeepDocumentIteratively(100);
+            int? maxDepthAtCustomOperation = null;
+            var reader = new Reader("https://example.com/deep/article", document)
+            {
+                MaxTreeDepth = 32
+            };
+            reader.AddCustomOperationStart(element => maxDepthAtCustomOperation = GetMaxElementDepth(element));
+
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Equal(31, maxDepthAtCustomOperation);
+        }
+
+        [Fact]
+        public void TestNoscriptFragmentIsFlattenedAfterUnwrap()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions { IsScripting = true });
+            var document = parser.ParseDocument(AdversarialFixtures.CreateNoscriptDeepChainDocument(100));
+
+            NodeUtility.UnwrapNoscriptImages(document);
+            var moved = NodeUtility.FlattenDeepTree(document.DocumentElement!, 32);
+
+            Assert.True(moved > 0);
+            Assert.True(GetMaxElementDepth(document.DocumentElement!) <= 31);
+            Assert.Contains(document.GetElementsByTagName("img"), image => image.GetAttribute("src") == "real.jpg");
         }
 
         [Fact]
@@ -238,6 +302,47 @@ namespace SmartReaderTests
         private static string GetStringDetail(ProbeOutcome outcome, string name)
         {
             return ((JsonElement)outcome.Details[name]!).GetString()!;
+        }
+
+        private static bool GetBooleanDetail(ProbeOutcome outcome, string name)
+        {
+            return ((JsonElement)outcome.Details[name]!).GetBoolean();
+        }
+
+        private static IHtmlDocument CreateDeepDocumentIteratively(int depth)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions { IsScripting = true });
+            var document = parser.ParseDocument("<!doctype html><html><head><title>deep dom test</title></head><body></body></html>");
+            IElement current = document.Body!;
+
+            for (var i = 0; i < depth; i++)
+            {
+                var child = document.CreateElement("div");
+                current.AppendChild(child);
+                current = child;
+            }
+
+            current.TextContent = "leaf";
+            return document;
+        }
+
+        private static int GetMaxElementDepth(INode root)
+        {
+            var maxDepth = 0;
+            var nodes = new Stack<(INode Node, int Depth)>();
+            nodes.Push((root, 0));
+
+            while (nodes.Count > 0)
+            {
+                var (node, depth) = nodes.Pop();
+                if (node is IElement)
+                    maxDepth = Math.Max(maxDepth, depth);
+
+                foreach (var child in node.ChildNodes)
+                    nodes.Push((child, depth + 1));
+            }
+
+            return maxDepth;
         }
 
         private static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunHarnessAsync(params string[] args)

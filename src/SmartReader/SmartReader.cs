@@ -143,6 +143,10 @@ namespace SmartReader
         /// <value>Default: 0 (no limit)</value>        
         public int MaxElemsToParse { get; set; } = 0;
 
+        /// <summary>Maximum number of elements allowed on any root-to-leaf path. Deeper elements are iteratively moved up as siblings. Set to 0 or a negative value to disable this protection.</summary>
+        /// <value>Default: 512</value>
+        public int MaxTreeDepth { get; set; } = 512;
+
         /// <summary>The number of top candidates to consider when analysing how tight the competition is among candidates</summary>
         /// <value>Default: 5</value>
         public int NTopCandidates { get; set; } = 5;
@@ -2445,6 +2449,8 @@ namespace SmartReader
             if (doc == null)
                 throw new Exception("No document found");
 
+            NodeUtility.FlattenDeepTree(doc.DocumentElement, MaxTreeDepth, token);
+
             // Avoid parsing too large documents, as per configuration option
             if (MaxElemsToParse > 0)
             {
@@ -2483,6 +2489,7 @@ namespace SmartReader
 
             // Unwrap image from noscript            
             NodeUtility.UnwrapNoscriptImages(doc);
+            NodeUtility.FlattenDeepTree(doc.DocumentElement, MaxTreeDepth, token);
 
             // Extract JSON-LD metadata before removing scripts
             var jsonLd = DisableJSONLD ? new Dictionary<string, string>() : Readability.GetJSONLD(this.doc);

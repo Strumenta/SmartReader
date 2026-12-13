@@ -118,6 +118,7 @@ if(article.IsReadable)
 The following settings on the `Reader` class can be modified.
 
 - `int` **MaxElemsToParse**<br>Max number of nodes supported by this parser. <br> *Default: 0 (no limit)*
+- `int` **MaxTreeDepth**<br>Maximum number of elements allowed on any root-to-leaf path. Deeper elements are iteratively moved up as siblings. Set to 0 or a negative value to disable this protection.<br> *Default: 512*
 - `int` **NTopCandidates** <br>The number of top candidates to consider when analyzing how tight the competition is among candidates. <br>*Default: 5*
 - `bool` **Debug** <br>Set the Debug option. If set to true the library writes the data on Logger.<br>*Default: false*
 - `Action<string>` **LoggerDelegate** <br>Delegate of a function that accepts as argument a string; it will receive log messages.<br>*Default: does not do anything*

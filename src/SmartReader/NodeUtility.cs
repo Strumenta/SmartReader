@@ -207,6 +207,59 @@ namespace SmartReader
         }
 
         /// <summary>
+        /// Iteratively flattens elements deeper than the maximum root-to-leaf element depth,
+        /// moving them as siblings of their deepest allowed ancestor. This bounds recursive
+        /// tree operations while preserving all elements and their text content.
+        /// </summary>
+        /// <param name="root">The root element whose descendants are flattened</param>
+        /// <param name="maxTreeDepth">The maximum number of elements on a root-to-leaf path; values less than 1 disable flattening</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>The number of elements moved</returns>
+        internal static int FlattenDeepTree(IElement root, int maxTreeDepth, CancellationToken cancellationToken = default)
+        {
+            if (maxTreeDepth <= 0)
+                return 0;
+
+            var moves = new List<(IElement Element, IElement TargetParent, INode? InsertBefore)>();
+            var nodes = new Stack<(IElement Element, int Level, IElement? Boundary)>();
+            nodes.Push((root, 1, null));
+
+            while (nodes.Count > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (element, level, boundary) = nodes.Pop();
+
+                if (level > maxTreeDepth && boundary?.ParentElement != null)
+                    moves.Add((element, boundary.ParentElement, boundary.NextSibling));
+
+                var children = element.Children;
+                for (var i = children.Length - 1; i >= 0; i--)
+                {
+                    var childBoundary = boundary;
+                    if (level == maxTreeDepth)
+                        childBoundary = element;
+
+                    nodes.Push((children.GetItemByIndex(i), level + 1, childBoundary));
+                }
+            }
+
+            var moved = 0;
+            foreach (var (element, targetParent, insertBefore) in moves)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (insertBefore is null)
+                    targetParent.AppendChild(element);
+                else
+                    targetParent.InsertBefore(element, insertBefore);
+
+                moved++;
+            }
+
+            return moved;
+        }
+
+        /// <summary>
         /// Check if node is image, or if node contains exactly only one image
         /// whether as a direct child or as its descendants.
         /// </summary>        
