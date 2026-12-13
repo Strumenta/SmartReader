@@ -1,6 +1,17 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 0.11.2 - 2026/12/13
+- Fixed bug in recognition of hidden elements via `display`/`visibility` style declarations (comparison is now case-insensitive and values with `!important` are handled)
+- Fixed bugs in parsing of JSON-LD metadata: `author` can now be a string or an array of strings/objects, `image` can be an object with a `url` property, fixed crash reading `datePublished`
+- Fixed handling of invalid or malformed charset declared in the HTTP header (invalid charsets now fall back to UTF-8)
+- Added support for legacy encodings (e.g., windows-1252) on .NET Core/.NET 5+
+- Relative URIs in the article are now resolved using the final URI after redirects
+- Fixed crash when handling images with invalid `src` URIs
+- Improved check for base64 image data URIs
+- `PublicationDate` is no longer set to `DateTime.MinValue` when no publication date is found
+- No updates of Readability since last time
+
 ## 0.11.1 - 2026/07/25
 - Fixed bug in handling of base64 encoding of images (thanks to [Olivier Duhart](https://github.com/b3b00))
 - Update AngleSharp and other dependencies because of vulnerabilities

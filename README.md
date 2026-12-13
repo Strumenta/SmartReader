@@ -66,7 +66,9 @@ If fetching the resource fails, the library will catch the `HttpRequestException
 
 The content of the article is unstyled, but it is wrapped in a `div` with the id `readability-content` that you can style yourself.
 
-The library tries to detect the correct encoding of the text, if the correct tags are present in the text.
+The library tries to detect the correct encoding of the text, using the `charset` of the HTTP `Content-Type` header and the tags present in the text. Legacy encodings (e.g., `windows-1252`, `iso-8859-1`, `shift_jis`) are supported.
+
+If the server responds with a redirect, the final URI is used to resolve the relative links found in the page.
 
 ###  Getting Images
 
@@ -79,7 +81,7 @@ The data URI scheme is not efficient, because is using [Base64](https://en.wikip
 
 Notice that this method will not store other external elements that are not images, such as embedded videos.
 
-If fetching an image fails, the library will throw an `HttpRequestException`, you should handle the exception.
+Images whose `src` cannot be resolved to a valid absolute URI (for instance fragment identifiers, `data:` URIs or malformed values) are skipped. If fetching an image fails, the error is ignored and the image is simply not included in the result.
 
 ##  Examples
 
@@ -128,7 +130,7 @@ The following settings on the `Reader` class can be modified.
 - `Dictionary<string, int>` **MinContentLengthReadearable** <br> The minimum node content length used to decide if the document is readerable (i.e., the library will find something useful)<br> You can provide a dictionary with values based on language.<br> *Default: 140*
 - `int` **MinScoreReaderable** <br> The minumum cumulated 'score' used to determine if the document is readerable<br> *Default: 20*
 - `Func<IElement, bool>` **IsNodeVisible** <br> The function used to determine if a node is visible. Used in the process of determining if the document is readerable<br> *Default: NodeUtility.IsProbablyVisible*
-- `bool` **ForceHeaderEncoding** <br>Whether to force the encoding provided in the response header.<br>*Default: false*
+- `bool` **ForceHeaderEncoding** <br>Whether to force the encoding provided in the response header, ignoring any encoding declared inside the page itself.<br>*Default: false*
 - `int` **AncestorsDepth** <br>The default level of depth a node must have to be used for scoring.Nodes without as many ancestors as this level are not counted<br>*Default: 5*
 - `int` **ParagraphThreshold** <br>The default number of characters a node must have in order to be used for scoring<br>*Default: 25*
 - `double` **linkDensityModifier** <br>A number that is added to the base link density threshold during the shadiness checks. This can be used to penalize nodes with a high link density or vice versa.<br>*Default: 0.0*
@@ -159,16 +161,16 @@ A brief overview of the Article model returned by the library.
 - `String` **SiteName**<br>Name of the site that hosts the article
 - `int` **Length**<br>Length of the text of the article
 - `TimeSpan` **TimeToRead**<br>Average time needed to read the article
-- `DateTime?` **PublicationDate**<br>Date of publication of the article
+- `DateTime?` **PublicationDate**<br>Date of publication of the article, or `null` if no date could be found
 - `bool` **IsReadable**<br>Indicate whether we successfully find an article
 - `bool` **Completed**<br>Indicate whether we completed the process without getting an Exception (for instance, the HTTP request returned 403 Forbidden)
 - `List<Exception>` **Errors**<br>The list of errors generated during the process
 
 It's important to be aware that the fields **Byline**, **Author** and **PublicationDate** are found independently of each other. So there might be some inconsistencies and unexpected data. For instance, **Byline** may be a string in the form "@Date by @Author" or "@Author, @Date" or any other combination used by the publication. 
 
-The **TimeToRead** calculation is based on the research found in [Standardized Assessment of Reading Performance: The New International Reading Speed Texts IReST](http://iovs.arvojournals.org/article.aspx?articleid=2166061). It should be accurate if the article is written in one of the languages in the research, but it is just an educated guess for the others languages.
+The **TimeToRead** calculation is based on the research found in [Standardized Assessment of Reading Performance: The New International Reading Speed Texts IReST](http://iovs.arvojournals.org/article.aspx?articleid=2166061). It should be accurate if the article is written in one of the languages in the research, but it is just an educated guess for the others languages. The result is rounded to the nearest minute, with a minimum of one minute.
 
-The **FeaturedImage** property holds the image indicated by the Open Graph or Twitter meta tags. If neither of these is present, and you called the `GetImagesAsync` method, it will be set with the first image found. 
+The **FeaturedImage** property holds the image indicated by the JSON-LD metadata, or by the Open Graph or Twitter meta tags. If neither of these is present, and you called the `GetImagesAsync` method, it will be set with the first image found. 
 
 The **TextContent** property is based on the pure text content of the HTML (i.e., the concatenations of [text nodes](https://developer.mozilla.org/en-US/docs/Web/API/Node/nodeType). Then we apply some basic formatting, like removing double spaces or the newlines left by the formatting of the HTML code. We also add meaningful newlines for P and BR nodes.
 
@@ -202,7 +204,7 @@ The library could throw some exceptions, that should be caught and reported in t
 
 If you set a value for `MaxElemsToParse` larger than 0, the library will throw a standard `Exception` if the threshold is passed.
 
-If fetching an HTTP resource fails, the library will throw an `HttpRequestException`. This will happen both when trying to fetch the whole article and when trying to fetch an image.
+If fetching an HTTP resource fails, the library will throw an `HttpRequestException`. This happens when trying to fetch the whole article. Errors while fetching an image are instead ignored: the image is simply skipped.
 
 ##  Project Structure
 
