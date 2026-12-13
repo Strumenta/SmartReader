@@ -427,7 +427,7 @@ namespace SmartReaderTests
         }
 
         [Fact]
-        public void TestConvertImagesAsDataURI()
+        public async Task TestConvertImagesAsDataURI()
         {
             // creating element
             var parser = new HtmlParser(new HtmlParserOptions());
@@ -457,7 +457,7 @@ namespace SmartReaderTests
             var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
                 "Nobody", doc.Body, new Metadata(), true, reader);
 
-            article.ConvertImagesToDataUriAsync().Wait();
+            await article.ConvertImagesToDataUriAsync();
 
             // check that there is one image
             Assert.Single(Regex.Matches(article.Content, "<img"));
@@ -486,6 +486,45 @@ namespace SmartReaderTests
                 Assert.False(src.StartsWith("https://localhost"));
         }
         
+        [Fact]
+        public void TestAllJavascriptLinksAreRemoved()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body>
+                    <p><a href=""javascript:void(0)"">first</a> <a href=""javascript:void(0)"">second</a> <a href=""javascript:void(0)"">third</a> <a href=""javascript:void(0)"">fourth</a></p>
+               </body>
+               </html>");
+
+            Readability.FixRelativeUris(doc.Body, new Uri("https://localhost/article"), doc);
+
+            Assert.Empty(doc.Body.GetElementsByTagName("a"));
+            Assert.DoesNotContain("javascript:", doc.Body.InnerHtml, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("first", doc.Body.TextContent);
+            Assert.Contains("second", doc.Body.TextContent);
+            Assert.Contains("third", doc.Body.TextContent);
+            Assert.Contains("fourth", doc.Body.TextContent);
+        }
+
+        [Fact]
+        public void TestSerializedAttributeEntitiesPreserveValues()
+        {
+            const string alt = "Caption with <br><small>markup</small>";
+            const string dataUri = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M512 512H0V0h512v512z'/></svg>";
+            var text = string.Join("", Enumerable.Repeat("<p>This is a substantial paragraph of article text, with enough words to be considered readable content.</p>", 4));
+            var article = Reader.ParseArticle("https://localhost/", text: $"<html><head></head><body><article>{text}<img alt=\"{alt}\" src=\"{dataUri}\"></article></body></html>");
+
+            Assert.Contains("&lt;", article.Content);
+
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><head></head><body>{article.Content}</body></html>");
+            var image = doc.GetElementsByTagName("img").Single();
+
+            Assert.Equal(alt, image.GetAttribute("alt"));
+            Assert.Equal(dataUri, image.GetAttribute("src"));
+        }
+
         [Fact]
         public void TestCheckBase64DataURIIsPreserved()
         {
@@ -729,18 +768,23 @@ namespace SmartReaderTests
                             "${endBefore}${startAfter}"), @"(?<endBefore><(?!pre).*?>)\s+", "${endBefore}").Trim();
             }
 
-            Article.Serializer = serializer;
+            var defaultSerializer = Article.Serializer;
+            Article.Serializer = element => ReferenceEquals(element, doc.Body) ? serializer(element) : defaultSerializer(element);
 
-            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
-                "Nobody", doc.Body, new Metadata(), true, reader);
+            try
+            {
+                var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                    "Nobody", doc.Body, new Metadata(), true, reader);
 
-            // restore standard serializer
-            Article.Serializer = (AngleSharp.Dom.IElement element) => { return element.InnerHtml; };
-
-            // check that the text returned is correct
-            Assert.Equal(
-                @"<p></p><p>This is a paragraph with some text.</p><p>This  	 is a paragraph   with some other text and lots of whitespace  .</p><p>This is 			a paragraph with different<br>other text.</p><pre>   Space inside here is       magic</pre>",
-                article.Content);
+                // check that the text returned is correct
+                Assert.Equal(
+                    @"<p></p><p>This is a paragraph with some text.</p><p>This  	 is a paragraph   with some other text and lots of whitespace  .</p><p>This is 			a paragraph with different<br>other text.</p><pre>   Space inside here is       magic</pre>",
+                    article.Content);
+            }
+            finally
+            {
+                Article.Serializer = defaultSerializer;
+            }
         }
 
         [Fact]
@@ -762,18 +806,21 @@ namespace SmartReaderTests
                 return element.TextContent.Replace("JavaScript", "**********").Trim();
             }
 
-            var oldConverter = Article.Converter;
+            var defaultConverter = Article.Converter;
+            Article.Converter = element => ReferenceEquals(element, doc.Body) ? converter(element) : defaultConverter(element);
 
-            Article.Converter = converter;
+            try
+            {
+                var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                    "Nobody", doc.Body, new Metadata(), true, reader);
 
-            var article = new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
-                "Nobody", doc.Body, new Metadata(), true, reader);
-
-            // check that the text returned is correct
-            Assert.Equal(@"********** is a great language for system programming.", article.TextContent);
-
-            // restore standard converter
-            Article.Converter = oldConverter;
+                // check that the text returned is correct
+                Assert.Equal(@"********** is a great language for system programming.", article.TextContent);
+            }
+            finally
+            {
+                Article.Converter = defaultConverter;
+            }
         }
 
         [Fact]
@@ -1196,13 +1243,14 @@ namespace SmartReaderTests
                <head></head>
                <body>" +
                     string.Concat(Enumerable.Repeat(@"<p>This is a paragraph with some text.</p>
-                    <p>This is a paragraph with some other text.</p>", 50000)) +
+                    <p>This is a paragraph with some other text.</p>", 100)) +
                @"</body>
                </html>");
 
             var reader = new Reader("https://localhost/article");
 
-            CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(2000));
+            using CancellationTokenSource cts = new CancellationTokenSource();
+            reader.AddCustomOperationStart(_ => cts.Cancel());
 
             Reader.SetBaseHttpClientHandler(mockHttp);
             Article article = await reader.GetArticleAsync(cts.Token);

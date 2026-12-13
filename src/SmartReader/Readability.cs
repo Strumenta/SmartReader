@@ -87,11 +87,11 @@ namespace SmartReader
             var pathBase = uri.Scheme + "://" + uri.Host +
                            uri.AbsolutePath.Substring(0, uri.AbsolutePath.LastIndexOf('/') + 1);
 
-            var links = articleContent.GetElementsByTagName("a");
+            var links = articleContent.GetElementsByTagName("a").ToArray();
 
             for (int i = 0; i < links.Length; i++)
             {
-                var link = links.GetItemByIndex(i);
+                var link = links[i];
 
                 var href = link.GetAttribute("href")!;
                 if (!string.IsNullOrWhiteSpace(href))

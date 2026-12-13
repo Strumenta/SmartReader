@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using AngleSharp.Common;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
@@ -36,10 +37,11 @@ namespace SmartReader
 
         public static readonly string[] TextishTags = new [] { "SPAN", "LI", "TD" }.Concat(divToPElems).ToArray();
 
-        internal static void ReplaceNodeTags(IHtmlCollection<IElement> nodeList, string newTagName)
+        internal static void ReplaceNodeTags(IHtmlCollection<IElement> nodeList, string newTagName, CancellationToken cancellationToken = default)
         {
-            foreach (var node in nodeList)
+            foreach (var node in nodeList.ToArray())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 SetNodeTag(node, newTagName);
             }
         }
@@ -140,10 +142,12 @@ namespace SmartReader
         /// </summary>
         /// <param name="elementList">The elements to operate on</param>
         /// <param name="filterFn">The filter that dictates which nodes to remove</param>
-        internal static void RemoveNodes(IHtmlCollection<IElement> elementList, Func<IElement, bool>? filterFn = null)
+        internal static void RemoveNodes(IHtmlCollection<IElement> elementList, Func<IElement, bool>? filterFn = null, CancellationToken cancellationToken = default)
         {
             for (var i = elementList.Length - 1; i >= 0; i--)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var node = elementList.GetItemByIndex(i);
                 var parentNode = node.Parent;
                 if (parentNode != null)
@@ -165,11 +169,12 @@ namespace SmartReader
         /// <param name="nodeList">The nodes to operate on</param>
         /// <param name="fn">The iterate function</param>
         /// <return>void</return>
-        internal static void ForEachElement(IHtmlCollection<IElement> nodeList, Action<IElement> fn)
+        internal static void ForEachElement(IHtmlCollection<IElement> nodeList, Action<IElement> fn, CancellationToken cancellationToken = default)
         {
-            for (int a = 0; a < nodeList.Length; a++)
+            foreach (var node in nodeList.ToArray())
             {
-                fn(nodeList.GetItemByIndex(a));
+                cancellationToken.ThrowIfCancellationRequested();
+                fn(node);
             }
         }
 
@@ -442,8 +447,10 @@ namespace SmartReader
         /// <para>TODO: Test if getElementsByTagName(*) is faster.</para>
         /// </summary>
         /// <param name="el">Element to operate on</param>
-        internal static void CleanStyles(IElement? el = null)
+        internal static void CleanStyles(IElement? el = null, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (el is null || el.TagName.Equals("svg", StringComparison.OrdinalIgnoreCase))
                 return;
 
@@ -462,7 +469,8 @@ namespace SmartReader
             var cur = el.FirstElementChild;
             while (cur != null)
             {
-                CleanStyles(cur);
+                cancellationToken.ThrowIfCancellationRequested();
+                CleanStyles(cur, cancellationToken);
                 cur = cur.NextElementSibling;
 
             }
@@ -536,12 +544,14 @@ namespace SmartReader
         /// </summary>
         /// <param name="e">Element to operate on</param>  
         /// <param name="filter">Filter function on match id/class combination</param> 
-        internal static void CleanMatchedNodes(IElement e, Func<IElement, string, bool> filter)
+        internal static void CleanMatchedNodes(IElement e, Func<IElement, string, bool> filter, CancellationToken cancellationToken = default)
         {
             var endOfSearchMarkerNode = GetNextNode(e, true);
             var next = GetNextNode(e);
             while (next != null && next != endOfSearchMarkerNode)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 if (filter(next, next.ClassName + " " + next.Id))
                 {
                     next = RemoveAndGetNext(next);

@@ -780,24 +780,24 @@ namespace SmartReader
         /// Prepare the article node for display. Clean out any inline styles,
         /// iframes, forms, strip extraneous &lt;p&gt; tags, etc.
         /// </summary>
-        private void PrepArticle(IElement articleContent)
+        private void PrepArticle(IElement articleContent, CancellationToken token)
         {
-            NodeUtility.CleanStyles(articleContent);
+            NodeUtility.CleanStyles(articleContent, token);
 
             // Check for data tables before we continue, to avoid removing items in
             // those tables, which will often be isolated even though they're
             // visually linked to other content-ful elements (text, images, etc.).
-            MarkDataTables(articleContent);
+            MarkDataTables(articleContent, token);
 
-            FixLazyImages(articleContent);
+            FixLazyImages(articleContent, token);
 
-            CleanConditionally(articleContent, "form");
-            CleanConditionally(articleContent, "fieldset");
-            Clean(articleContent, "object");
-            Clean(articleContent, "embed");
-            Clean(articleContent, "footer");
-            Clean(articleContent, "link");
-            Clean(articleContent, "aside");
+            CleanConditionally(articleContent, "form", token);
+            CleanConditionally(articleContent, "fieldset", token);
+            Clean(articleContent, "object", token);
+            Clean(articleContent, "embed", token);
+            Clean(articleContent, "footer", token);
+            Clean(articleContent, "link", token);
+            Clean(articleContent, "aside", token);
 
             // Clean out elements with little content that have "share" in their id/class combinations from final top candidates,
             // which means we don't remove the top candidates even they have "share".
@@ -809,24 +809,24 @@ namespace SmartReader
                 NodeUtility.CleanMatchedNodes(topCandidate, (node, matchString) =>
                 {
                     return RE_ShareElements.IsMatch(matchString) && node.TextContent.Length < shareElementThreshold;
-                });
-            });
+                }, token);
+            }, token);
 
-            Clean(articleContent, "iframe");
-            Clean(articleContent, "input");
-            Clean(articleContent, "textarea");
-            Clean(articleContent, "select");
-            Clean(articleContent, "button");
-            CleanHeaders(articleContent);
+            Clean(articleContent, "iframe", token);
+            Clean(articleContent, "input", token);
+            Clean(articleContent, "textarea", token);
+            Clean(articleContent, "select", token);
+            Clean(articleContent, "button", token);
+            CleanHeaders(articleContent, token);
 
             // Do these last as the previous stuff may have removed junk
             // that will affect these
-            CleanConditionally(articleContent, "table");
-            CleanConditionally(articleContent, "ul");
-            CleanConditionally(articleContent, "div");
+            CleanConditionally(articleContent, "table", token);
+            CleanConditionally(articleContent, "ul", token);
+            CleanConditionally(articleContent, "div", token);
 
             // replace H1 with H2 as H1 should be only title that is displayed separately
-            NodeUtility.ReplaceNodeTags(articleContent.GetElementsByTagName("h1"), "h2");
+            NodeUtility.ReplaceNodeTags(articleContent.GetElementsByTagName("h1"), "h2", token);
 
             // Remove extra paragraphs
             NodeUtility.RemoveNodes(articleContent.GetElementsByTagName("p"), static paragraph =>
@@ -837,14 +837,14 @@ namespace SmartReader
                     }).Length;
                 
                 return contentElementCount == 0 && string.IsNullOrEmpty(NodeUtility.GetInnerText(paragraph, false));
-            });
+            }, token);
 
             NodeUtility.ForEachElement(articleContent.GetElementsByTagName("br"), static br =>
             {
                 var next = NodeUtility.NextElement(br.NextSibling, RE_Whitespace);
                 if (next is { TagName: "P" })
                     br.Parent!.RemoveChild(br);
-            });
+            }, token);
 
             // Remove single-cell tables
             NodeUtility.ForEachElement(articleContent.GetElementsByTagName("table"), static tableEl =>
@@ -860,7 +860,7 @@ namespace SmartReader
                         tableEl.Parent!.ReplaceChild(cell, tableEl);
                     }
                 }
-            });
+            }, token);
         }
 
         /// <summary>
@@ -1071,6 +1071,8 @@ namespace SmartReader
 
                 while (node != null)
                 {
+                    token.ThrowIfCancellationRequested();
+
                     var matchString = node.ClassName + " " + node.Id;
 
                     if (!NodeUtility.IsProbablyVisible(node))
@@ -1249,7 +1251,9 @@ namespace SmartReader
                 var candidates = new List<IElement>();
 
                 foreach (var elementToScore in elementsToScore)
-                {                    
+                {
+                    token.ThrowIfCancellationRequested();
+
                     if (elementToScore.Parent is null)
                         continue;
 
@@ -1310,6 +1314,8 @@ namespace SmartReader
                 var topCandidates = new List<IElement>();
                 for (int c = 0, cl = candidates?.Count ?? 0; c < cl; c += 1)
                 {
+                    token.ThrowIfCancellationRequested();
+
                     var candidate = candidates![c];
 
                     // Scale the final candidates score based on link density. Good content
@@ -1349,6 +1355,8 @@ namespace SmartReader
                     // so we even include text directly in the body:
                     while (page.FirstChild != null)
                     {
+                        token.ThrowIfCancellationRequested();
+
                         if (Debug || Logging == ReportLevel.Info)
                             LoggerDelegate($"Moving child out: {page.FirstChild}");
                         topCandidate.AppendChild(page.FirstChild);
@@ -1459,6 +1467,8 @@ namespace SmartReader
 
                 for (int s = 0, sl = siblings.Length; s < sl; s++)
                 {
+                    token.ThrowIfCancellationRequested();
+
                     var sibling = siblings.GetItemByIndex(s);
                     var append = false;
 
@@ -1524,7 +1534,7 @@ namespace SmartReader
                     LoggerDelegate("<h2>Article content pre-prep:</h2>" + articleContent.InnerHtml);
 
                 // So we have all of the content that we need. Now we clean it up for presentation.
-                PrepArticle(articleContent);
+                PrepArticle(articleContent, token);
 
                 if (Debug || Logging == ReportLevel.Info)
                     LoggerDelegate("<h2>Article content post-prep:</h2>" + articleContent.InnerHtml);
@@ -1545,6 +1555,8 @@ namespace SmartReader
                     div.ClassName = "page";
                     while (articleContent.FirstChild is not null)
                     {
+                        token.ThrowIfCancellationRequested();
+
                         div.AppendChild(articleContent.FirstChild);
                     }
                     articleContent.AppendChild(div);
@@ -1660,7 +1672,7 @@ namespace SmartReader
         /// </summary>
         /// <param name="e">Node to be cleaned</param>
         /// <param name="tag">Tag to remove</param>
-        private void Clean(IElement e, string tag)
+        private void Clean(IElement e, string tag, CancellationToken token)
         {
             static bool IsEmbed(string tag)
             {
@@ -1691,7 +1703,7 @@ namespace SmartReader
                 }
 
                 return true;
-            });
+            }, token);
         }
 
         /// <summary>
@@ -1727,13 +1739,15 @@ namespace SmartReader
         /// <summary>
         /// Return an object indicating how many rows and columns this table has.
         /// </summary>
-        private (int Rows, int Columns) GetRowAndColumnCount(IElement table)
+        private (int Rows, int Columns) GetRowAndColumnCount(IElement table, CancellationToken token)
         {
             var rows = 0;
             var columns = 0;
             var trs = table.GetElementsByTagName("tr");
             for (var i = 0; i < trs.Length; i++)
             {
+                token.ThrowIfCancellationRequested();
+
                 string? rowspan = trs.GetItemByIndex(i).GetAttribute("rowspan");
                 int rowSpanInt = 0;
                 if (rowspan is { Length: > 0 })
@@ -1746,6 +1760,8 @@ namespace SmartReader
                 var cells = trs.GetItemByIndex(i).GetElementsByTagName("td");
                 for (var j = 0; j < cells.Length; j++)
                 {
+                    token.ThrowIfCancellationRequested();
+
                     string? colspan = cells.GetItemByIndex(j).GetAttribute("colspan");
                     int colSpanInt = 0;
                     if (colspan is { Length: > 0 })
@@ -1766,11 +1782,13 @@ namespace SmartReader
         /// similar checks as
         /// https://searchfox.org/mozilla-central/rev/f82d5c549f046cb64ce5602bfd894b7ae807c8f8/accessible/generic/TableAccessible.cpp#19
         /// </summary>
-        private void MarkDataTables(IElement root)
+        private void MarkDataTables(IElement root, CancellationToken token)
         {
             var tables = root.GetElementsByTagName("table");
             for (var i = 0; i < tables.Length; i++)
             {
+                token.ThrowIfCancellationRequested();
+
                 var table = tables.GetItemByIndex(i);
 
                 if (table.GetAttribute("role") is "presentation")
@@ -1819,7 +1837,7 @@ namespace SmartReader
                     continue;
                 }
 
-                var sizeInfo = GetRowAndColumnCount(table);
+                var sizeInfo = GetRowAndColumnCount(table, token);
 
                 if (sizeInfo.Columns == 1 || sizeInfo.Rows == 1)
                 {
@@ -1842,7 +1860,7 @@ namespace SmartReader
         /// <summary>
         /// convert images and figures that have properties like data-src into images that can be loaded without JS
         /// </summary>
-        private void FixLazyImages(IElement root)
+        private void FixLazyImages(IElement root, CancellationToken token)
         {
             NodeUtility.ForEachElement(NodeUtility.GetAllNodesWithTag(root, s_img_picture_figure), (elem) =>
             {
@@ -1934,13 +1952,13 @@ namespace SmartReader
                         }
                     }
                 }
-            });
+            }, token);
         }
 
         /// <summary>
         /// <para>Calculate text density.</para>
         /// </summary>
-        private double GetTextDensity(IElement e, string[] tags)
+        private double GetTextDensity(IElement e, string[] tags, CancellationToken token)
         {
             var textLength = NodeUtility.GetInnerText(e, true).Length;
             if (textLength is 0)
@@ -1952,6 +1970,7 @@ namespace SmartReader
 
             foreach (var child in children)
             {
+                token.ThrowIfCancellationRequested();
                 childrenLength += NodeUtility.GetInnerText(child, true).Length;
             }
 
@@ -1962,7 +1981,7 @@ namespace SmartReader
         /// <para>Clean an element of all tags of type "tag" if they look fishy.</para>
         /// <para>Fishy" is an algorithm based on content length, classnames, link density, number of images and embeds, etc.</para>
         /// </summary>
-        private void CleanConditionally(IElement e, string tag)
+        private void CleanConditionally(IElement e, string tag, CancellationToken token)
         {
             if (!FlagIsActive(Flags.CleanConditionally))
                 return;
@@ -1982,6 +2001,7 @@ namespace SmartReader
 
                     foreach (var list in listNodes)
                     {
+                        token.ThrowIfCancellationRequested();
                         listLength += NodeUtility.GetInnerText(list).Length;
                     }
 
@@ -2035,6 +2055,8 @@ namespace SmartReader
 
                     foreach (var descendentNode in node.Descendants())
                     {
+                        token.ThrowIfCancellationRequested();
+
                         if (descendentNode is IElement el)
                         {
                             switch (el.TagName)
@@ -2062,12 +2084,14 @@ namespace SmartReader
                     // non-paragraph elements is more than paragraphs or other
                     // ominous signs, remove the element.
 
-                    double headingDensity = GetTextDensity(node, s_h1_h2_h3_h4_h5_h6);
+                    double headingDensity = GetTextDensity(node, s_h1_h2_h3_h4_h5_h6, token);
 
                     var embedCount = 0;
 
                     for (var i = 0; i < embeds.Count; i++)
                     {
+                        token.ThrowIfCancellationRequested();
+
                         // If this embed has attribute that matches video regex, don't delete it.
                         for (var j = 0; j < embeds[i].Attributes.Length; j++)
                         {
@@ -2097,7 +2121,7 @@ namespace SmartReader
                     double linkDensity = NodeUtility.GetLinkDensity(node);
                     var contentLength = NodeUtility.GetInnerText(node).Length;
                     var textishTags = NodeUtility.TextishTags;
-                    var textDensity = GetTextDensity(node, textishTags);
+                    var textDensity = GetTextDensity(node, textishTags, token);
                     var isFigureChild = HasAncestorTag(node, "figure");
 
                     Func<bool> shouldRemoveNode = () => {
@@ -2160,7 +2184,9 @@ namespace SmartReader
                     if (isList && haveToRemove)
                     {
                         for (var x = 0; x < node.Children.Length; x++)
-                        {                            
+                        {
+                            token.ThrowIfCancellationRequested();
+
                             var child = node.Children.GetItemByIndex(x);
                             // Don't filter in lists with li's that contain more than one child
                             if (child.Children.Length > 1)
@@ -2179,13 +2205,13 @@ namespace SmartReader
                     return haveToRemove;
                 }
                 return false;
-            });
+            }, token);
         }
 
         /// <summary>
         /// Clean out spurious headers from an Element.
         /// </summary>
-        private void CleanHeaders(IElement e)
+        private void CleanHeaders(IElement e, CancellationToken token)
         {
             var headingNodes = NodeUtility.GetAllNodesWithTag(e, s_h1_h2);
             NodeUtility.RemoveNodes(headingNodes, (node) =>
@@ -2197,7 +2223,7 @@ namespace SmartReader
                         LoggerDelegate($"Removing header with low class weight: {node}");
                 }
                 return shouldRemove;
-            });
+            }, token);
         }
 
         /// <summary>

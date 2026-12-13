@@ -67,7 +67,7 @@ namespace SmartReaderTests
         }
 
         [Fact]
-        public async void TestGetArticleIsCancelled()
+        public async Task TestGetArticleIsCancelled()
         {
             // setting up mocking HttpClient
             var mockHttp = new MockHttpMessageHandler();
