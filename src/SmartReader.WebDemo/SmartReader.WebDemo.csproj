@@ -9,9 +9,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AngleSharp" Version="1.5.2" />
-    <PackageReference Include="AngleSharp.Css" Version="1.1.2" />
-    <PackageReference Include="HtmlSanitizer" Version="9.0.967" />
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
+    <PackageReference Include="AngleSharp.Css" Version="1.6.0" />
+    <PackageReference Include="HtmlSanitizer" Version="11.0.88" />
   </ItemGroup>
 
   <ItemGroup>
