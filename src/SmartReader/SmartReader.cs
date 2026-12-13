@@ -34,11 +34,21 @@ namespace SmartReader
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         }
 
+        private enum InputSource
+        {
+            Uri,
+            Text,
+            Stream
+        }
+
         private readonly Uri uri;
         // the uri actually returned by the server, which may differ from the
         // requested one after redirects; used to resolve relative links
         private Uri effectiveUri;
         private IHtmlDocument? doc;
+        private readonly InputSource inputSource;
+        private string? textInput;
+        private MemoryStream? streamInput;
         private string articleTitle;
         private string? articleByline;
         private string? articleDir;
@@ -362,8 +372,8 @@ namespace SmartReader
         {
             this.uri = new Uri(uri);
             effectiveUri = this.uri;
-
-            doc = ParseDocument(text);
+            inputSource = InputSource.Text;
+            textInput = text;
 
             articleTitle = "";
         }
@@ -380,8 +390,11 @@ namespace SmartReader
         {
             this.uri = new Uri(uri);
             effectiveUri = this.uri;
+            inputSource = InputSource.Stream;
 
-            doc = ParseDocument(source);
+            streamInput = new MemoryStream();
+            source.CopyTo(streamInput);
+            streamInput.Position = 0;
 
             articleTitle = "";
         }
@@ -550,6 +563,24 @@ namespace SmartReader
             if (doc is not null)
                 return;
 
+            if (inputSource == InputSource.Text)
+            {
+                var input = textInput;
+                doc = ParseDocument(input!);
+                textInput = null;
+                return;
+            }
+
+            if (inputSource == InputSource.Stream)
+            {
+                var input = streamInput!;
+                input.Position = 0;
+                doc = await ParseDocumentAsync(input, token);
+                input.Dispose();
+                streamInput = null;
+                return;
+            }
+
             var (stream, finalUri) = await GetStreamAsync(uri, token).ConfigureAwait(false);
             if (!uri.Equals(finalUri))
                 effectiveUri = finalUri;
@@ -561,6 +592,24 @@ namespace SmartReader
         {
             if (doc is not null)
                 return;
+
+            if (inputSource == InputSource.Text)
+            {
+                var input = textInput;
+                doc = ParseDocument(input!);
+                textInput = null;
+                return;
+            }
+
+            if (inputSource == InputSource.Stream)
+            {
+                var input = streamInput!;
+                input.Position = 0;
+                doc = ParseDocument(input);
+                input.Dispose();
+                streamInput = null;
+                return;
+            }
 
             var (stream, finalUri) = GetStreamAsync(uri, CancellationToken.None).GetAwaiter().GetResult();
             if (!uri.Equals(finalUri))
@@ -636,7 +685,11 @@ namespace SmartReader
         {
             try
             {
-                return new Reader(uri, text).SetCustomUserAgent(userAgent).Parse(CancellationToken.None);
+                var smartReader = new Reader(uri, text).SetCustomUserAgent(userAgent);
+
+                smartReader.EnsureDocument();
+
+                return smartReader.Parse(CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -656,7 +709,11 @@ namespace SmartReader
         {
             try
             {
-                return new Reader(uri, source).Parse(CancellationToken.None);
+                var smartReader = new Reader(uri, source);
+
+                smartReader.EnsureDocument();
+
+                return smartReader.Parse(CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -2667,6 +2724,7 @@ namespace SmartReader
                 if (disposing)
                 {
                     doc?.Dispose();
+                    streamInput?.Dispose();
                 }
 
                 disposedValue = true;

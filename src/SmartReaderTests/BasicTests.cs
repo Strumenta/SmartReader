@@ -1292,5 +1292,90 @@ namespace SmartReaderTests
             Assert.Equal("The operation was canceled.", article.Errors[0].Message);
             Assert.Equal("System.Private.CoreLib", article.Errors[0].Source);
         }
+
+        [Fact]
+        public void TestPreCleanPageIsAppliedForDeferredTextParsing()
+        {
+            var content = new string('a', 600);
+            var html = $"<html><body><p>&nbsp;</p><p>&nbsp;</p><p>{content}</p></body></html>";
+            var paragraphsAtStart = -1;
+
+            var reader = new Reader("https://localhost/article", html)
+            {
+                PreCleanPage = true
+            };
+            reader.AddCustomOperationStart(element => paragraphsAtStart = element.QuerySelectorAll("p").Length);
+
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed);
+            Assert.Equal(1, paragraphsAtStart);
+        }
+
+        [Fact]
+        public void TestPreCleanPageIsAppliedForDeferredStreamParsingAfterSourceDisposal()
+        {
+            var content = new string('a', 600);
+            var html = $"<html><body><p>&nbsp;</p><p>&nbsp;</p><p>{content}</p></body></html>";
+            var paragraphsAtStart = -1;
+            var source = new MemoryStream(Encoding.UTF8.GetBytes(html));
+
+            var reader = new Reader("https://localhost/article", source)
+            {
+                PreCleanPage = true
+            };
+            source.Dispose();
+            reader.AddCustomOperationStart(element => paragraphsAtStart = element.QuerySelectorAll("p").Length);
+
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed);
+            Assert.Equal(1, paragraphsAtStart);
+        }
+
+        [Fact]
+        public void TestTextConstructorDefersParserExceptionsToGetArticle()
+        {
+            Reader reader = null;
+
+            var constructionException = Record.Exception(() => reader = new Reader("https://localhost/article", (string)null) { PreCleanPage = true });
+
+            Assert.Null(constructionException);
+
+            var article = reader.GetArticle();
+
+            Assert.False(article.Completed);
+            Assert.Single(article.Errors);
+            Assert.IsType<ArgumentNullException>(article.Errors[0]);
+        }
+
+        [Fact]
+        public async Task TestTextConstructorDefersParserExceptionsToGetArticleAsync()
+        {
+            Reader reader = null;
+
+            var constructionException = Record.Exception(() => reader = new Reader("https://localhost/article", (string)null) { PreCleanPage = true });
+
+            Assert.Null(constructionException);
+
+            var article = await reader.GetArticleAsync();
+
+            Assert.False(article.Completed);
+            Assert.Single(article.Errors);
+            Assert.IsType<ArgumentNullException>(article.Errors[0]);
+        }
+
+        [Fact]
+        public void TestParseArticleFromStreamParsesDeferredDocument()
+        {
+            var content = new string('a', 600);
+            var html = $"<html><body><p>{content}</p></body></html>";
+            using var source = new MemoryStream(Encoding.UTF8.GetBytes(html));
+
+            var article = Reader.ParseArticle("https://localhost/article", source);
+
+            Assert.True(article.Completed);
+            Assert.Contains(content, article.Content);
+        }
     }
 }
