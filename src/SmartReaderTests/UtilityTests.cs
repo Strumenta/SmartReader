@@ -22,6 +22,17 @@ namespace SmartReaderTests
             Assert.True(similarity < 0.75);
         }
 
+        [Theory]
+        [InlineData("same title", "same title", 1.0)]
+        [InlineData("alpha beta", "gamma delta", 0.0)]
+        [InlineData("Mixed CASE Words", "mixed case words", 1.0)]
+        [InlineData("one one two", "one three", 0.4444444)]
+        [InlineData("!!!", "one", 0.0)]
+        public void TestTextSimilarityExpectedValues(string textA, string textB, double expected)
+        {
+            Assert.Equal(expected, Readability.TextSimilarity(textA, textB), 5);
+        }
+
         [Fact]
         public void TestStyleWithDisplayTextDoesNotCrash()
         {

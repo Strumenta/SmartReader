@@ -323,9 +323,9 @@ namespace SmartReader
         /// <param name="textB">second text to compare</param>
         internal static float TextSimilarity(string textA, string textB)
         {
-            var tokensA = RE_Tokenize.Split(textA.ToLowerInvariant()).Where(x => x.Length != 0).ToArray();
+            var tokensA = new HashSet<string>(RE_Tokenize.Split(textA.ToLowerInvariant()).Where(x => x.Length != 0));
             var tokensB = RE_Tokenize.Split(textB.ToLowerInvariant()).Where(x => x.Length != 0).ToArray();
-            if (tokensA is not { Length: > 0 } || tokensB is not { Length: > 0 })
+            if (tokensA.Count == 0 || tokensB is not { Length: > 0 })
             {
                 return 0;
             }
