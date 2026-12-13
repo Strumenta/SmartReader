@@ -553,7 +553,8 @@ namespace SmartReader
             if (string.IsNullOrEmpty(charset) || !ForceHeaderEncoding)
                 return stream;
 
-            var utf8 = Encoding.Convert(Encoding.GetEncoding(charset), Encoding.UTF8, stream.ToArray());
+            var sourceEncoding = HeaderEncodingProvider.GetEncodingOrUtf8(charset!);
+            var utf8 = Encoding.Convert(sourceEncoding, Encoding.UTF8, stream.ToArray());
             stream.Dispose();
             return new MemoryStream(utf8);
         }
@@ -2504,11 +2505,17 @@ namespace SmartReader
             return new Article(uri, articleTitle, articleByline, articleDir, language, author, articleContent, metadata, isReadable, this);
         }
 
+        private void TrySetUserAgent(HttpClient httpClient)
+        {
+            if (!string.IsNullOrWhiteSpace(_userAgent))
+                httpClient.DefaultRequestHeaders.UserAgent.TryParseAdd(_userAgent);
+        }
+
         private async Task<(MemoryStream Stream, Uri FinalUri)> GetStreamAsync(Uri resource, CancellationToken token)
         {
             using var httpClient = new HttpClient(_httpClientHandler.Value, false);
 
-            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(_userAgent);
+            TrySetUserAgent(httpClient);
 
             using var response = await httpClient.GetAsync(resource, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
 
@@ -2552,7 +2559,7 @@ namespace SmartReader
         {
             using var httpClient = new HttpClient(_httpClientHandler.Value, false);
 
-            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(_userAgent);
+            TrySetUserAgent(httpClient);
 
             var headRequest = new HttpRequestMessage(HttpMethod.Head, imageSrc);
 
@@ -2575,7 +2582,7 @@ namespace SmartReader
         {
             using var httpClient = new HttpClient(_httpClientHandler.Value, false);
 
-            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(_userAgent);
+            TrySetUserAgent(httpClient);
 
             using var response = await httpClient.GetAsync(resource).ConfigureAwait(false);
 

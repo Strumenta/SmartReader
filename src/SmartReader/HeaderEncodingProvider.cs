@@ -18,11 +18,17 @@ namespace SmartReader
             // this method will return the provided encoding whatever the current locale;
             // if the charset is not a valid encoding name, fall back to UTF-8,
             // which is the default used by AngleSharp anyway
+            return GetEncodingOrUtf8(_charset);
+        }
+
+        internal static Encoding GetEncodingOrUtf8(string charset)
+        {
             try
             {
-                return Encoding.GetEncoding(_charset);
+                var encoding = Encoding.GetEncoding(charset);
+                return encoding.CodePage == 65000 ? Encoding.UTF8 : encoding;
             }
-            catch (ArgumentException)
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException)
             {
                 return Encoding.UTF8;
             }

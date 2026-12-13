@@ -238,6 +238,25 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestGetMetadataAlternativeLanguageUris_SkipsMalformedHref()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+                    <link rel=""alternate"" hreflang=""it"" href=""#fragment-only"">
+                    <link rel=""alternate"" hreflang=""de"" href=""/de/article"">
+               </head>
+               <body></body>
+               </html>");
+
+            var metadata = Readability.GetArticleMetadata(doc, new Uri("https://localhost/en/article"), "",
+                new Dictionary<string, string>());
+
+            Assert.Single(metadata.AlternativeLanguageUris);
+            Assert.Equal(new Uri("https://localhost/de/article"), metadata.AlternativeLanguageUris["de"]);
+        }
+
+        [Fact]
         public void TestGetMetadataAlternativeLanguageUris_IgnoresAlternateLinkWithoutHreflang()
         {
             // Arrange
@@ -424,6 +443,23 @@ namespace SmartReaderTests
             Assert.Equal(new DateTime(2010, 10, 1),
                 Readability.GetArticleMetadata(doc, new Uri("https://localhost/2010/10/change_of_plans.html"), "",
                     new Dictionary<string, string>()).PublicationDate);
+        }
+
+        [Theory]
+        [InlineData("https://localhost/2024/13/article")]
+        [InlineData("https://localhost/0000/01/article")]
+        public void TestGetMetadataInvalidDateInUrlIsIgnored(string url)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body></body>
+               </html>");
+
+            var metadata = Readability.GetArticleMetadata(doc, new Uri(url), "",
+                new Dictionary<string, string>());
+
+            Assert.Null(metadata.PublicationDate);
         }
 
         [Fact]
@@ -938,6 +974,75 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestJsonLDObjectContextWithoutVocabIsIgnored()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+                    <script type=""application/ld+json"">
+                    {
+                        ""@context"": {""schema"": ""https://schema.org""},
+                        ""@type"": ""NewsArticle"",
+                        ""headline"": ""JSON-LD object context title"",
+                        ""author"": {""@type"": ""Person"", ""name"": ""JSON-LD Author""}
+                    }
+                    </script>
+               </head>
+               <body></body>
+               </html>");
+
+            Assert.Empty(Readability.GetJSONLD(doc));
+        }
+
+        [Fact]
+        public void TestJsonLDObjectContextWithVocabIsRead()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+                    <script type=""application/ld+json"">
+                    {
+                        ""@context"": {""@vocab"": ""https://schema.org/""},
+                        ""@type"": ""NewsArticle"",
+                        ""headline"": ""JSON-LD object context title"",
+                        ""author"": {""@type"": ""Person"", ""name"": ""JSON-LD Author""}
+                    }
+                    </script>
+               </head>
+               <body></body>
+               </html>");
+
+            var jsonLD = Readability.GetJSONLD(doc);
+
+            Assert.Equal("JSON-LD object context title", jsonLD["jsonld:title"]);
+            Assert.Equal("JSON-LD Author", jsonLD["jsonld:author"]);
+        }
+
+        [Fact]
+        public void TestJsonLDTypeArrayIsRead()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head>
+                    <script type=""application/ld+json"">
+                    {
+                        ""@context"": ""https://schema.org"",
+                        ""@type"": [""NewsArticle"", ""Article""],
+                        ""headline"": ""JSON-LD type array title"",
+                        ""author"": {""@type"": ""Person"", ""name"": ""JSON-LD Author""}
+                    }
+                    </script>
+               </head>
+               <body></body>
+               </html>");
+
+            var jsonLD = Readability.GetJSONLD(doc);
+
+            Assert.Equal("JSON-LD type array title", jsonLD["jsonld:title"]);
+            Assert.Equal("JSON-LD Author", jsonLD["jsonld:author"]);
+        }
+
+        [Fact]
         public void TestGetMetadataDateFromJsonLD()
         {
             var parser = new HtmlParser(new HtmlParserOptions());
@@ -1108,6 +1213,76 @@ namespace SmartReaderTests
             Assert.True(article.Completed);
             Assert.DoesNotContain('\uFFFD', article.TextContent);
             Assert.Contains("àccentàto", article.TextContent);
+        }
+
+        [Theory]
+        [InlineData("not-a-real-charset")]
+        [InlineData("utf-7")]
+        public async Task TestForceHeaderEncodingFallsBackToUtf8ForUnsupportedCharset(string charset)
+        {
+            var paragraph = string.Concat(Enumerable.Repeat(
+                "Charset fallback test with enough ordinary words, commas, and text to be readable. ", 12));
+            var html = $"<html><head><title>Charset test</title></head><body><article><p>{paragraph}</p></article></body></html>";
+            var bytes = Encoding.UTF8.GetBytes(html);
+
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/article")
+                .Respond(_ => HtmlResponse(bytes, $"text/html; charset={charset}"));
+
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var reader = new Reader("https://localhost/article") { ForceHeaderEncoding = true };
+            var article = await reader.GetArticleAsync();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Empty(article.Errors);
+            Assert.Contains("Charset fallback test", article.TextContent);
+        }
+
+        private sealed class ArticleResponseHandler : HttpMessageHandler
+        {
+            public int RequestCount { get; private set; }
+            public int UserAgentHeaderCount { get; private set; } = -1;
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                RequestCount++;
+                UserAgentHeaderCount = request.Headers.UserAgent.Count;
+
+                var paragraph = string.Concat(Enumerable.Repeat(
+                    "Some long enough text to be considered the main content of the article. ", 12));
+                var html = $"<html><head><title>Test</title></head><body><article><p>{paragraph}</p></article></body></html>";
+
+                var response = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(html, Encoding.UTF8, "text/html"),
+                    RequestMessage = request
+                };
+                return Task.FromResult(response);
+            }
+        }
+
+        [Fact]
+        public async Task TestInvalidUserAgentDoesNotPreventRequest()
+        {
+            var handler = new ArticleResponseHandler();
+
+            try
+            {
+                Reader.SetBaseHttpClientHandler(handler);
+
+                var article = await new Reader("https://localhost/article")
+                    .SetCustomUserAgent("not-a-token\r\ninvalid-user-agent")
+                    .GetArticleAsync();
+
+                Assert.True(article.Completed);
+                Assert.Equal(1, handler.RequestCount);
+                Assert.Equal(0, handler.UserAgentHeaderCount);
+            }
+            finally
+            {
+                Reader.SetBaseHttpClientHandler(new HttpClientHandler());
+            }
         }
 
         private sealed class RedirectedResponseHandler : HttpMessageHandler

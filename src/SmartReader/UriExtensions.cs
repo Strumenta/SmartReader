@@ -10,12 +10,6 @@ namespace SmartReader
         {
             var sb = new StringBuilder(startUri.Scheme + "://");
 
-            if (!string.IsNullOrEmpty(startUri.UserInfo))
-            {
-                sb.Append(startUri.UserInfo);
-                sb.Append('@');
-            }
-
             sb.Append(startUri.Host);
 
             if (!startUri.IsDefaultPort)

@@ -335,6 +335,37 @@ namespace SmartReader
             return 1 - distanceB;
         }           
 
+        private static bool IsJsonLdArticleType(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.String)
+                return JsonLdArticleTypes.Contains(element.GetString()!);
+
+            if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in element.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String
+                        && JsonLdArticleTypes.Contains(item.GetString()!))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsSchemaOrgContext(JsonElement element)
+        {
+            const string schemaDotOrgRegex = @"^https?\:\/\/schema\.org\/?$";
+
+            if (element.ValueKind == JsonValueKind.String)
+                return Regex.IsMatch(element.GetString()!, schemaDotOrgRegex);
+
+            return element.ValueKind == JsonValueKind.Object
+                && element.TryGetProperty("@vocab", out JsonElement vocab)
+                && vocab.ValueKind == JsonValueKind.String
+                && Regex.IsMatch(vocab.GetString()!, schemaDotOrgRegex);
+        }
+
         /// <summary>
         /// Try to extract metadata from JSON-LD object.
         /// For now, only Schema.org objects of type Article or its subtypes are supported.
@@ -365,8 +396,9 @@ namespace SmartReader
                             var elements = root.EnumerateArray();
                             foreach (var obj in elements)
                             {
-                                if (obj.TryGetProperty("@type", out JsonElement valueArray)
-                                    && JsonLdArticleTypes.Contains(valueArray.GetString()!))
+                                if (obj.ValueKind == JsonValueKind.Object
+                                    && obj.TryGetProperty("@type", out JsonElement valueArray)
+                                    && IsJsonLdArticleType(valueArray))
                                 {
                                     root = obj;
                                     break;
@@ -374,15 +406,22 @@ namespace SmartReader
                             }
                         }
 
+                        if (root.ValueKind != JsonValueKind.Object)
+                        {
+                            return;
+                        }
+
                         // JsonLD can contain an array of elements inside property @graph
                         if (!root.TryGetProperty("@type", out JsonElement value)
-                            && root.TryGetProperty("@graph", out value))
+                            && root.TryGetProperty("@graph", out value)
+                            && value.ValueKind == JsonValueKind.Array)
                         {
                             var graph = value.EnumerateArray();
                             foreach (var obj in graph)
                             {
-                                if (obj.TryGetProperty("@type", out value)
-                                    && JsonLdArticleTypes.Contains(value.GetString()!))
+                                if (obj.ValueKind == JsonValueKind.Object
+                                    && obj.TryGetProperty("@type", out value)
+                                    && IsJsonLdArticleType(value))
                                 {
                                     root = obj;
                                     break;
@@ -392,14 +431,8 @@ namespace SmartReader
 
 
                         // Handle schema.org context objects
-                        var schemaDotOrgRegex = @"^https?\:\/\/schema\.org\/?$";
-                        var matches = (root.TryGetProperty("@context", out value)
-                            && value.ValueKind == JsonValueKind.String
-                            && Regex.IsMatch(value.GetString(), schemaDotOrgRegex)) ||
-                            (root.TryGetProperty("@context", out value)
-                            && value.ValueKind == JsonValueKind.Object
-                            && value.GetProperty("vocab").ValueKind == JsonValueKind.String
-                            && Regex.IsMatch(value.GetProperty("vocab").GetString(), schemaDotOrgRegex));
+                        var matches = root.TryGetProperty("@context", out value)
+                            && IsSchemaOrgContext(value);
 
                         if (!matches)
                         {
@@ -407,7 +440,7 @@ namespace SmartReader
                         }
 
                         if (!root.TryGetProperty("@type", out value)
-                            || !JsonLdArticleTypes.Contains(value.GetString()!))
+                            || !IsJsonLdArticleType(value))
                         {
                             return;
                         }
@@ -733,9 +766,10 @@ namespace SmartReader
                     if (!string.IsNullOrWhiteSpace(hrefValue)
                         && !string.IsNullOrWhiteSpace(hreflangValue)
                         && hreflangValue != "x-default"
-                        && !metadata.AlternativeLanguageUris.ContainsKey(hreflangValue!))
+                        && !metadata.AlternativeLanguageUris.ContainsKey(hreflangValue!)
+                        && Uri.TryCreate(hrefValue, UriKind.Absolute, out var alternateLanguageUri))
                     {
-                        metadata.AlternativeLanguageUris.Add(hreflangValue!, new Uri(hrefValue));
+                        metadata.AlternativeLanguageUris.Add(hreflangValue!, alternateLanguageUri);
                     }
                 }
             }
@@ -841,16 +875,19 @@ namespace SmartReader
                     int month = int.Parse(maybeDate.Groups["month"].Value, CultureInfo.InvariantCulture);
                     int year = int.Parse(maybeDate.Groups["year"].Value, CultureInfo.InvariantCulture);
 
-                    // the number that we think represents a day can also represents some other things
-                    int numberForDay = 1;
-                    if (!string.IsNullOrEmpty(maybeDate.Groups["day"].Value))
+                    if (year >= 1 && month >= 1 && month <= 12)
                     {
-                        numberForDay = int.Parse(maybeDate.Groups["day"].Value, CultureInfo.InvariantCulture);
-                        if (DateTime.DaysInMonth(year, month) < numberForDay)
-                            numberForDay = 1;
-                    }
+                        // the number that we think represents a day can also represents some other things
+                        int numberForDay = 1;
+                        if (!string.IsNullOrEmpty(maybeDate.Groups["day"].Value))
+                        {
+                            int day = int.Parse(maybeDate.Groups["day"].Value, CultureInfo.InvariantCulture);
+                            if (day >= 1 && day <= DateTime.DaysInMonth(year, month))
+                                numberForDay = day;
+                        }
 
-                    metadata.PublicationDate = new DateTime(year, month, numberForDay);
+                        metadata.PublicationDate = new DateTime(year, month, numberForDay);
+                    }
                 }
             }
 
