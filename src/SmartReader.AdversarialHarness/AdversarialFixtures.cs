@@ -102,6 +102,29 @@ public static class AdversarialFixtures
             body: "<table datatable=\"true\"><tr><td>one</td><td>two</td></tr><tr><td>three</td><td>four</td></tr></table>");
     }
 
+    public static string CreateDeepDataTableAncestorDocument(int depth = 4_000, int leafCount = 20_000)
+    {
+        // Sections are used for the deep chain so that chain nodes are not themselves
+        // examined by conditional cleaning; the cost being probed is the per-leaf
+        // ancestor walk, not subtree scans of the chain.
+        var leaves = new StringBuilder(leafCount * 23);
+        for (var i = 0; i < leafCount; i++)
+            leaves.Append("<ul><li>x</li></ul>");
+
+        var chain = new StringBuilder(depth * 19 + leaves.Length + 16);
+        for (var i = 0; i < depth; i++)
+            chain.Append("<section>");
+        chain.Append(leaves);
+        for (var i = 0; i < depth; i++)
+            chain.Append("</section>");
+
+        return CreateArticleDocument(
+            title: "deep data table ancestor probe",
+            body: "<table summary=\"probe data table\"><tr><td>cell text</td><td>"
+                + chain
+                + "</td></tr><tr><td>more</td><td>cells</td></tr></table>");
+    }
+
     public static string CreateCredentialLeakDocument()
     {
         return CreateArticleDocument(

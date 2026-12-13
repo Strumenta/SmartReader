@@ -92,6 +92,8 @@ namespace SmartReader
                 internal double Score { get; set; }
 
                 internal bool IsDataTable { get; set; }
+
+                internal bool? DataTableAncestor { get; set; }
             }
 
             private readonly Dictionary<IElement, NodeState> states = new(ElementReferenceComparer.Instance);
@@ -120,6 +122,23 @@ namespace SmartReader
             internal void SetDataTable(IElement node, bool isDataTable)
             {
                 GetOrCreateState(node).IsDataTable = isDataTable;
+            }
+
+            internal bool TryGetDataTableAncestor(IElement node, out bool hasDataTableAncestor)
+            {
+                if (states.TryGetValue(node, out var state) && state.DataTableAncestor is bool value)
+                {
+                    hasDataTableAncestor = value;
+                    return true;
+                }
+
+                hasDataTableAncestor = false;
+                return false;
+            }
+
+            internal void SetDataTableAncestor(IElement node, bool hasDataTableAncestor)
+            {
+                GetOrCreateState(node).DataTableAncestor = hasDataTableAncestor;
             }
 
             private NodeState GetOrCreateState(IElement node)
@@ -1903,6 +1922,47 @@ namespace SmartReader
         }
 
         /// <summary>
+        /// Check whether a node is inside a data table, memoizing the result per
+        /// node so that deep trees cost one walk to the root instead of one walk
+        /// per node. Only safe because neither data-table classification nor the
+        /// ancestor chain of surviving nodes changes during a parse pass.
+        /// </summary>
+        private static bool HasDataTableAncestor(IElement node, ReadabilityNodeStates nodeStates)
+        {
+            if (nodeStates.TryGetDataTableAncestor(node, out var cachedResult))
+                return cachedResult;
+
+            var result = false;
+            var visited = new List<IElement>();
+            var current = node;
+
+            while (current.ParentElement is { } parent)
+            {
+                if (nodeStates.TryGetDataTableAncestor(parent, out var parentResult))
+                {
+                    result = parentResult;
+                    break;
+                }
+
+                if (string.Equals(parent.TagName, "table", StringComparison.OrdinalIgnoreCase)
+                    && nodeStates.IsDataTable(parent))
+                {
+                    result = true;
+                    break;
+                }
+
+                visited.Add(parent);
+                current = parent;
+            }
+
+            nodeStates.SetDataTableAncestor(node, result);
+            foreach (var ancestor in visited)
+                nodeStates.SetDataTableAncestor(ancestor, result);
+
+            return result;
+        }
+
+        /// <summary>
         /// Return an object indicating how many rows and columns this table has.
         /// </summary>
         private (int Rows, int Columns) GetRowAndColumnCount(IElement table, CancellationToken token)
@@ -2176,7 +2236,7 @@ namespace SmartReader
                 }
 
                 // Next check if we're inside a data table, in which case don't remove it as well.
-                if (HasAncestorTag(node, "table", -1, nodeStates.IsDataTable))
+                if (HasDataTableAncestor(node, nodeStates))
                 {
                     return false;
                 }

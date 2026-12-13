@@ -291,6 +291,12 @@ public static class ProbeCases
                 "https://example.com/article",
                 AdversarialFixtures.CreateHugeTitleAndHeadingsDocument())));
 
+        cases.Add(new ProbeCaseDefinition(
+            "performance-deep-data-table-ancestors",
+            "performance-algorithmic",
+            30_000,
+            () => Task.FromResult(RunDeepDataTableAncestorProbe())));
+
         foreach (var fileName in new[] { "testFile1.html", "testFile2.html" })
         {
             var probeName = "performance-" + Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant();
@@ -673,6 +679,37 @@ public static class ProbeCases
             details["contentContainsDataTableTrue"] = article.Content.Contains("datatable=\"true\"", StringComparison.OrdinalIgnoreCase)
                 || article.Content.Contains("dataTable=\"true\"", StringComparison.OrdinalIgnoreCase);
             details["contentContainsTable"] = article.Content.Contains("<table", StringComparison.OrdinalIgnoreCase);
+
+            return CompletedOutcome(name, category, stopwatch.ElapsedMilliseconds, details);
+        }
+        catch (Exception ex)
+        {
+            stopwatch.Stop();
+            return ExceptionOutcome(name, category, stopwatch.ElapsedMilliseconds, ex);
+        }
+    }
+
+    private static ProbeOutcome RunDeepDataTableAncestorProbe()
+    {
+        const string name = "performance-deep-data-table-ancestors";
+        const string category = "performance-algorithmic";
+        var stopwatch = Stopwatch.StartNew();
+
+        try
+        {
+            const int depth = 4_000;
+            var html = AdversarialFixtures.CreateDeepDataTableAncestorDocument(depth: depth);
+            var reader = new Reader("https://example.com/article", html)
+            {
+                MaxTreeDepth = depth + 512
+            };
+            var article = reader.GetArticle();
+            stopwatch.Stop();
+
+            var details = ArticleDetails(article, includeContentLength: true);
+            details["inputCharacters"] = html.Length;
+            details["chainDepth"] = depth;
+            details["contentContainsListMarkup"] = article.Content.Contains("<ul>", StringComparison.Ordinal);
 
             return CompletedOutcome(name, category, stopwatch.ElapsedMilliseconds, details);
         }

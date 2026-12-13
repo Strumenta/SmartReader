@@ -68,6 +68,7 @@ namespace SmartReaderTests
                 "performance-giant-meta",
                 "performance-giant-og-title",
                 "performance-huge-title-h2-textsimilarity",
+                "performance-deep-data-table-ancestors",
                 "performance-testfile1",
                 "performance-testfile2",
                 "network-malformed-charset",
@@ -267,6 +268,43 @@ namespace SmartReaderTests
             Assert.Equal(control.Content, article.Content);
             Assert.Contains("<table", article.Content, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("datatable", article.Content, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void TestDeeplyNestedContentInsideDataTableIsProtected()
+        {
+            const int depth = 30;
+            var nestedJunk = string.Concat(Enumerable.Repeat("<section>", depth))
+                + "<ul id=\"nested-junk-list\"><li><input type=\"text\"></li><li><input type=\"text\"></li><li><input type=\"text\"></li></ul>"
+                + string.Concat(Enumerable.Repeat("</section>", depth));
+            var body = "<table summary=\"deep data table\"><tr><td>alpha</td><td>" + nestedJunk + "</td></tr><tr><td>beta</td><td>gamma</td></tr></table>"
+                + string.Concat(Enumerable.Repeat("<section>", depth))
+                + "<ul id=\"outside-junk-list\"><li><input type=\"text\"></li><li><input type=\"text\"></li><li><input type=\"text\"></li></ul>"
+                + string.Concat(Enumerable.Repeat("</section>", depth));
+
+            var article = Reader.ParseArticle(
+                "https://example.com/article",
+                text: AdversarialFixtures.CreateArticleDocument(body: body));
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Contains("nested-junk-list", article.Content, StringComparison.Ordinal);
+            Assert.DoesNotContain("outside-junk-list", article.Content, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TestDeepDataTableAncestorFixtureCompletesWithProtectionIntact()
+        {
+            const int depth = 2_000;
+            var html = AdversarialFixtures.CreateDeepDataTableAncestorDocument(depth: depth, leafCount: 200);
+            var reader = new Reader("https://example.com/article", html)
+            {
+                MaxTreeDepth = depth + 512
+            };
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Empty(article.Errors);
+            Assert.Contains("<ul>", article.Content, StringComparison.Ordinal);
         }
 
         private static int CountOccurrences(string value, string needle)
