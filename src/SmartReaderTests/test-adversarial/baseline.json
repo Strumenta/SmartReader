@@ -1,0 +1,799 @@
+{
+  "generatedAtUtc": "2026-12-13T16:14:53.319978+00:00",
+  "runtime": ".NET 10.0.16",
+  "os": "Microsoft Windows 10.0.26300",
+  "smartReaderVersion": "0.11.1.0",
+  "angleSharpVersion": "1.11.1.0",
+  "caseCount": 41,
+  "cases": [
+    {
+      "name": "smartreader-depth-div-256k",
+      "category": "depth",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 1869,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": false,
+        "title": "deep nesting probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 156,
+        "parsedInputMaxDepth": 511,
+        "inputDepth": 50000,
+        "stackSize": 262144
+      }
+    },
+    {
+      "name": "smartreader-depth-div-1m",
+      "category": "depth",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 1771,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": false,
+        "title": "deep nesting probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 156,
+        "parsedInputMaxDepth": 511,
+        "inputDepth": 50000,
+        "stackSize": 1048576
+      }
+    },
+    {
+      "name": "smartreader-depth-noscript-256k",
+      "category": "depth",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 264,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "noscript depth probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2100,
+        "parsedInputMaxDepth": 4,
+        "nestedMarkupParsedMaxDepth": 511,
+        "inputDepth": 50000,
+        "stackSize": 262144
+      }
+    },
+    {
+      "name": "smartreader-depth-noscript-1m",
+      "category": "depth",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 271,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "noscript depth probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2100,
+        "parsedInputMaxDepth": 4,
+        "nestedMarkupParsedMaxDepth": 511,
+        "inputDepth": 50000,
+        "stackSize": 1048576
+      }
+    },
+    {
+      "name": "smartreader-depth-dom-div-256k",
+      "category": "depth",
+      "status": "crashed",
+      "exitCode": -1073741571,
+      "elapsedMilliseconds": 16721,
+      "errorType": "ProcessCrash",
+      "errorMessage": "The child process exited with code -1073741571 without writing a probe result.",
+      "details": {
+        "stdout": "",
+        "stderr": "Stack overflow.\r\n   at AngleSharp.Text.StringExtensions.HtmlLower(AngleSharp.Common.StringOrMemory)\r\n   at AngleSharp.Text.StringExtensions.HtmlLower(System.String)\r\n   at AngleSharp.Dom.Element.RemoveAttribute(System.String)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at\u2026"
+      }
+    },
+    {
+      "name": "smartreader-depth-dom-div-1m",
+      "category": "depth",
+      "status": "crashed",
+      "exitCode": -1073741571,
+      "elapsedMilliseconds": 16881,
+      "errorType": "ProcessCrash",
+      "errorMessage": "The child process exited with code -1073741571 without writing a probe result.",
+      "details": {
+        "stdout": "",
+        "stderr": "Stack overflow.\r\n   at AngleSharp.Text.StringExtensions.HtmlLower(System.String)\r\n   at AngleSharp.Dom.Element.RemoveAttribute(System.String)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.CancellationToken)\r\n   at SmartReader.NodeUtility.CleanStyles(AngleSharp.Dom.IElement, System.Threading.Cance\u2026"
+      }
+    },
+    {
+      "name": "anglesharp-parse-256k",
+      "category": "anglesharp-recursion",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 167,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "operation": "parse",
+        "depth": 50000,
+        "stackSize": 262144,
+        "preparedMaxElementDepth": null,
+        "elementCount": 50000,
+        "maxElementDepth": 511
+      }
+    },
+    {
+      "name": "anglesharp-inner-html-256k",
+      "category": "anglesharp-recursion",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 21,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "operation": "inner-html",
+        "depth": 50000,
+        "stackSize": 262144,
+        "preparedMaxElementDepth": 50001,
+        "valueLength": 550030
+      }
+    },
+    {
+      "name": "anglesharp-text-content-256k",
+      "category": "anglesharp-recursion",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 5,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "operation": "text-content",
+        "depth": 50000,
+        "stackSize": 262144,
+        "preparedMaxElementDepth": 50001,
+        "valueLength": 4
+      }
+    },
+    {
+      "name": "anglesharp-get-elements-by-tag-name-256k",
+      "category": "anglesharp-recursion",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 7,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "operation": "get-elements-by-tag-name",
+        "depth": 50000,
+        "stackSize": 262144,
+        "preparedMaxElementDepth": 50001,
+        "elementCount": 50000
+      }
+    },
+    {
+      "name": "anglesharp-query-selector-all-256k",
+      "category": "anglesharp-recursion",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 13,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "operation": "query-selector-all",
+        "depth": 50000,
+        "stackSize": 262144,
+        "preparedMaxElementDepth": 50001,
+        "elementCount": 50000
+      }
+    },
+    {
+      "name": "anglesharp-descendants-256k",
+      "category": "anglesharp-recursion",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 7,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "operation": "descendants",
+        "depth": 50000,
+        "stackSize": 262144,
+        "preparedMaxElementDepth": 50001,
+        "elementCount": 50002
+      }
+    },
+    {
+      "name": "anglesharp-dispose-256k",
+      "category": "anglesharp-recursion",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 5,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "operation": "dispose",
+        "depth": 50000,
+        "stackSize": 262144,
+        "preparedMaxElementDepth": 50001,
+        "disposed": true
+      }
+    },
+    {
+      "name": "anglesharp-get-title-256k",
+      "category": "anglesharp-recursion",
+      "status": "crashed",
+      "exitCode": -1073741571,
+      "elapsedMilliseconds": 212,
+      "errorType": "ProcessCrash",
+      "errorMessage": "The child process exited with code -1073741571 without writing a probe result.",
+      "details": {
+        "stdout": "",
+        "stderr": "Stack overflow.\r\nRepeated 1009 times:\r\n--------------------------------\r\n   at AngleSharp.Dom.NodeExtensions.FindDescendant[[System.__Canon, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]](AngleSharp.Dom.INode, Int32)\r\n--------------------------------\r\n   at AngleSharp.Html.Dom.HtmlDocument.GetTitle()\r\n   at AngleSharp.Dom.Document.get_Title()\r\n   at SmartReader.AdversarialHarness.ProbeCases\u002B\u003C\u003Ec__DisplayClass11_0.\u003CRunAngleSharpProbe\u003Eb__0()\r\n   at SmartReader.AdversarialHarness.ProbeCases\u002B\u003C\u003Ec__DisplayClass16_0.\u003CRunOnThread\u003Eb__0()\r\n   at System.Threading.Thread.StartCallback()\r\n"
+      }
+    },
+    {
+      "name": "robustness-malformed-hreflang",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 119,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": false,
+        "isReadable": false,
+        "title": "",
+        "errorCount": 1,
+        "articleErrorType": "System.UriFormatException",
+        "articleErrorMessage": "Invalid URI: The format of the URI could not be determined.",
+        "contentLength": 0,
+        "inputCharacters": 2114
+      }
+    },
+    {
+      "name": "robustness-jsonld-object-context-missing-vocab",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 137,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "HTML fallback title",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2011,
+        "inputCharacters": 2323,
+        "author": null,
+        "usedJsonLdTitle": false
+      }
+    },
+    {
+      "name": "robustness-jsonld-type-array",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 134,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "HTML fallback title",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2011,
+        "inputCharacters": 2320,
+        "author": null,
+        "usedJsonLdTitle": false
+      }
+    },
+    {
+      "name": "robustness-invalid-url-date-2024-13",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 102,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": false,
+        "isReadable": false,
+        "title": "",
+        "errorCount": 1,
+        "articleErrorType": "System.ArgumentOutOfRangeException",
+        "articleErrorMessage": "Year, Month, and Day parameters describe an un-representable DateTime.",
+        "contentLength": 0,
+        "inputCharacters": 2060
+      }
+    },
+    {
+      "name": "robustness-invalid-url-date-0000-01",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 104,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": false,
+        "isReadable": false,
+        "title": "",
+        "errorCount": 1,
+        "articleErrorType": "System.ArgumentOutOfRangeException",
+        "articleErrorMessage": "Year, Month, and Day parameters describe an un-representable DateTime.",
+        "contentLength": 0,
+        "inputCharacters": 2060
+      }
+    },
+    {
+      "name": "robustness-preset-readability-score-invalid",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 131,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": false,
+        "isReadable": false,
+        "title": "",
+        "errorCount": 1,
+        "articleErrorType": "System.FormatException",
+        "articleErrorMessage": "The input string \u0027x\u0027 was not in a correct format.",
+        "contentLength": 0,
+        "inputCharacters": 1360
+      }
+    },
+    {
+      "name": "robustness-preset-readability-score-huge",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 150,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "score injection probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 1244,
+        "inputCharacters": 1364,
+        "contentContainsInjectedMarker": true,
+        "contentContainsLegitimateMarker": true,
+        "controlContentContainsInjectedMarker": false,
+        "controlContentContainsLegitimateMarker": true,
+        "controlContentLength": 1115
+      }
+    },
+    {
+      "name": "robustness-preset-datatable-true",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 132,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "datatable injection probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2150,
+        "contentContainsDataTableTrue": true,
+        "contentContainsTable": true
+      }
+    },
+    {
+      "name": "robustness-credential-leak",
+      "category": "security",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 144,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "credential leak probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2223,
+        "inputCharacters": 2287,
+        "alternativeLanguageUri": "https://user:password@example.com/it/article",
+        "alternativeLanguageUriUserInfo": "user:password",
+        "alternativeLanguageUriContainsCredentials": true,
+        "contentContainsCredentials": true
+      }
+    },
+    {
+      "name": "robustness-preclean-text-constructor",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 136,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": false,
+        "title": "pre-clean probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 0,
+        "preCleanPage": true,
+        "paragraphCountAtCustomStart": 2,
+        "expectedParagraphCountIfPreCleanWasHonored": 0
+      }
+    },
+    {
+      "name": "robustness-maxelems-noscript-bypass",
+      "category": "robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 153,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "noscript depth probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2095,
+        "generatedNoscriptDepth": 1000,
+        "maxElemsToParse": 100,
+        "nestedMarkupParsedMaxDepth": 511,
+        "completedDespitePostUnwrapElementGrowth": true
+      }
+    },
+    {
+      "name": "security-active-content-survival",
+      "category": "security",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 171,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "active content probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 3032,
+        "inputCharacters": 3118,
+        "containsJavascriptHref": true,
+        "containsVbscriptHref": true,
+        "containsFileHref": true,
+        "containsDataUri": true,
+        "containsIframe": true,
+        "containsSrcdoc": true,
+        "containsEmbed": true,
+        "containsObject": true,
+        "containsForm": true,
+        "containsJavascriptFormAction": true,
+        "containsOnClickAttribute": true,
+        "containsMetaRefresh": true,
+        "containsXlinkHref": true
+      }
+    },
+    {
+      "name": "performance-giant-srcset",
+      "category": "performance-regex",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 181,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "giant srcset probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 1002112,
+        "inputCharacters": 1002112
+      }
+    },
+    {
+      "name": "performance-giant-class",
+      "category": "performance-regex",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 168,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "giant class probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2091,
+        "inputCharacters": 1002155
+      }
+    },
+    {
+      "name": "performance-giant-meta",
+      "category": "performance-regex",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 164,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "og title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2011,
+        "inputCharacters": 1102094
+      }
+    },
+    {
+      "name": "performance-giant-og-title",
+      "category": "performance-regex",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 988,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2011,
+        "inputCharacters": 12140
+      }
+    },
+    {
+      "name": "performance-huge-title-h2-textsimilarity",
+      "category": "performance-algorithmic",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 345,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "titletoken0 titletoken1 titletoken2 titletoken3 titletoken4 titletoken5 titletoken6 titletoken7 titletoken8 titletoken9 titletoken10 titletoken11 titletoken12 titletoken13 titletoken14 titletoken15 titletoken16 titletoken17 titletoken18 titletoken19 titletoken20 titletoken21 titletoken22 titletoken23 titletoken24 titletoken25 titletoken26 titletoken27 titletoken28 titletoken29 titletoken30 titleto\u2026",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 707473,
+        "inputCharacters": 728884
+      }
+    },
+    {
+      "name": "performance-testfile1",
+      "category": "performance-large-document",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 1202,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "2024 Movie Releases",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2246157,
+        "inputCharacters": 13750417,
+        "fixtureFile": "src/SmartReaderTests/test-performance/testFile1.html",
+        "inputBytes": 13750431
+      }
+    },
+    {
+      "name": "performance-testfile2",
+      "category": "performance-large-document",
+      "status": "timed-out",
+      "exitCode": -1,
+      "elapsedMilliseconds": 30031,
+      "errorType": null,
+      "errorMessage": "The child process did not finish within 30000 ms.",
+      "details": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "network-malformed-charset",
+      "category": "network-robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 70,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": false,
+        "isReadable": false,
+        "title": "",
+        "errorCount": 1,
+        "articleErrorType": "System.ArgumentException",
+        "articleErrorMessage": "\u0027not-a-real-charset\u0027 is not a supported encoding name. For information on defining a custom encoding, see the documentation for the Encoding.RegisterProvider method. (Parameter \u0027name\u0027)",
+        "contentLength": 0,
+        "charsetHits": 1,
+        "forceHeaderEncoding": true
+      }
+    },
+    {
+      "name": "robustness-invalid-user-agent",
+      "category": "network-robustness",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 27,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": false,
+        "isReadable": false,
+        "title": "",
+        "errorCount": 1,
+        "articleErrorType": "System.FormatException",
+        "articleErrorMessage": "The format of value \u0027not-a-token\r\ninvalid-user-agent\u0027 is invalid.",
+        "contentLength": 0,
+        "articleHits": 0
+      }
+    },
+    {
+      "name": "network-huge-body-unbounded",
+      "category": "network-resource",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 905,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": false,
+        "title": "huge response probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 12583073,
+        "hugeHits": 1,
+        "responsePaddingBytes": 12582912,
+        "managedMemoryDeltaBeforeCollectionBytes": 501416752,
+        "retainedManagedMemoryDeltaBytes": 244147608
+      }
+    },
+    {
+      "name": "network-slow-drip-cancellation",
+      "category": "network-resource",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 2542,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "slowHits": 1,
+        "cancellationMilliseconds": 750,
+        "waitMilliseconds": 2500,
+        "postCancellationObservationMilliseconds": 1750,
+        "articleTaskCompletedWithinWait": false
+      }
+    },
+    {
+      "name": "network-redirect-loop",
+      "category": "network-resource",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 75,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": false,
+        "isReadable": false,
+        "title": "",
+        "errorCount": 1,
+        "articleErrorType": "System.Net.Http.HttpRequestException",
+        "articleErrorMessage": "Cannot GET resource http://127.0.0.1:11569/redirect. StatusCode: Found",
+        "contentLength": 0,
+        "redirectHits": 51
+      }
+    },
+    {
+      "name": "network-cookie-roundtrip",
+      "category": "network-isolation",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 168,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "cookie echo",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2011,
+        "firstArticleCompleted": true,
+        "firstServerPort": 11621,
+        "secondServerPort": 11622,
+        "setCookieHits": 1,
+        "cookieEchoHits": 1,
+        "cookieHeader": "adversarial=1",
+        "cookieRoundTrippedAcrossReaderInstancesAndPorts": true
+      }
+    },
+    {
+      "name": "network-non-image-conversion",
+      "category": "network-image",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 175,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "image fetch probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 108793,
+        "fakeImageHits": 1,
+        "convertedToDataUri": true,
+        "inlinedNonImageBytes": true
+      }
+    },
+    {
+      "name": "network-data-uri-image-probe",
+      "category": "network-image",
+      "status": "completed",
+      "exitCode": 0,
+      "elapsedMilliseconds": 159,
+      "errorType": null,
+      "errorMessage": null,
+      "details": {
+        "articleCompleted": true,
+        "isReadable": true,
+        "title": "image fetch probe",
+        "errorCount": 0,
+        "articleErrorType": null,
+        "articleErrorMessage": null,
+        "contentLength": 2220,
+        "imageCount": 0,
+        "contentContainsDataUri": true
+      }
+    }
+  ]
+}
