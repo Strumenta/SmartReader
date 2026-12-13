@@ -1,8 +1,8 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
-## 0.11.2 - 2026/12/13
-- Added an optional `cancellationToken` parameter to `GetImagesAsync` (used by the WebDemo to bound image requests)
+## 0.12.0 - 2026/12/13
+- Added an optional `cancellationToken` parameter to `GetImagesAsync`
 - Fixed bug in recognition of hidden elements via `display`/`visibility` style declarations (comparison is now case-insensitive and values with `!important` are handled)
 - Fixed bugs in parsing of JSON-LD metadata: `author` can now be a string or an array of strings/objects, `image` can be an object with a `url` property, fixed crash reading `datePublished`
 - Fixed handling of invalid or malformed charset declared in the HTTP header (invalid charsets now fall back to UTF-8)
