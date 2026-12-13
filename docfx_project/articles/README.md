@@ -106,16 +106,17 @@ if(article.IsReadable)
 - `Action<string>` **LoggerDelegate** <br>Delegate of a function that accepts as argument a string; it will receive log messages.<br>*Default: does not do anything*
 - `ReportLevel` **Logging** <br>Level of information written with the `LoggerDelegate`. The valid values are the ones for the enum `ReportLevel`: Issue or Info. The first level logs only errors or issue that could prevent correctly obtaining an article. The second level logs all the information needed for debugging a problematic article.<br>*Default: ReportLevel.Issue*
 - `bool` **ContinueIfNotReadable** <br> The library tries to determine if it will find an article before actually trying to do it. This option decides whether to continue if the library heuristics fails. This value is ignored if Debug is set to true <br> *Default: true*
-- `int` **CharThreshold** <br>The minimum number of characters an article must have in order to return a result. <br>*Default: 500*
+- `Dictionary<string, int>` **CharThreshold** <br>The minimum number of characters an article must have in order to return a result.<br> You can provide a dictionary with values based on language.<br> *Default: 500 (125 for Chinese, 175 for Japanese, 300 for Korean)*
 - `bool` **KeepClasses** <br>Whether to preserve or clean CSS classes.<br>*Default: false*
 - `String[]` **ClassesToPreserve** <br>The CSS classes that must be preserved in the article. <br>*Default: ["page"]*
 - `bool` **DisableJSONLD** <br> The library look first at JSON-LD to determine metadata. This setting gives you the option of disabling it<br> *Default: false*
-- `Dictionary<string, int>` **MinContentLengthReadearable** <br> The minimum node content length used to decide if the document is readerable (i.e., the library will find something useful).<br> You can provide a dictionary with values based on language.<br> *Default: 140*
+- `Dictionary<string, int>` **MinContentLengthReadearable** <br> The minimum node content length used to decide if the document is readerable (i.e., the library will find something useful).<br> You can provide a dictionary with values based on language.<br> *Default: 140 (35 for Chinese, 50 for Japanese, 85 for Korean)*
+
 - `int` **MinScoreReaderable** <br> The minumum cumulated 'score' used to determine if the document is readerable<br> *Default: 20*
 - `Func<IElement, bool>` **IsNodeVisible** <br> The function used to determine if a node is visible. Used in the process of determining if the document is readerable<br> *Default: NodeUtility.IsProbablyVisible*
 - `bool` **ForceHeaderEncoding** <br>Whether to force the encoding provided in the response header. This will convert the stream to the encoding set in the header before passing it to the HTML parser<br>*Default: false*
 - `int` **AncestorsDepth** <br>The default level of depth a node must have to be used for scoring.Nodes without as many ancestors as this level are not counted<br>*Default: 5*
-- `int` **ParagraphThreshold** <br>The default number of characters a node must have in order to be used for scoring<br>*Default: 25*
+- `Dictionary<string, int>` **ParagraphThreshold** <br>The minimum number of characters a node must have in order to be used for scoring.<br> You can provide a dictionary with values based on language.<br> *Default: 25 (6 for Chinese, 9 for Japanese, 15 for Korean)*
 - `double` **LinkDensityModifier**<br> A number that is added to the base link density threshold during the shadiness checks. This can be used to penalize nodes with a high link density or vice versa.<br>*Default: 0.0*
 - `bool` **PreCleanPage** <br>Some pages have structural issues that harms performance, such as hundred of thousands of empty paragraph nodes. This flag activates heuristics to pre-clean the page before it is analyzed by the library. In practice, the current implementation
 just eliminates empty paragraph nodes.<br>*Default: false*
@@ -126,7 +127,7 @@ The settings <code>MinScoreReaderable</code>, <code>CharThreshold</code>, and <c
 
 The scoring algorithm assigns a score to each valid node, then determines the best node based on its relationships (i.e., the score of the node's ancestors and descendants). The settings <code>NTopCandidates</code>, <code>AncestorsDepth</code>, and <code>ParagraphThreshold</code> allow you to customize this process. It is useful to change them if you are targeting sites that use a specific coding style or design.
 
-The settings <code>ParagraphThreshold</code>, <code>MinContentLengthReadearable</code>, and <code>CharThreshold</code> should be customized for content written in non-alphabetical languages.
+The settings <code>ParagraphThreshold</code>, <code>MinContentLengthReadearable</code>, and <code>CharThreshold</code> have language-specific defaults for non-alphabetical languages (Chinese, Japanese, and Korean), which you can customize through the dictionaries themselves.
 
 ## Article Model
 
@@ -207,7 +208,7 @@ The keys of `MinContentLengthReaderable` should be the English name of languages
 };
 ```
 
-If you need to provide language-specific minimum content length, a good starting point may be the characters per minute settings in the `TimeToReadCalculator` class. These values represent how many characters per minute a reader of the language is typically able to read. We do not provide default values ourselves, because we do not have example articles to calculate meaningful values for each language.
+If you need to provide language-specific minimum content length, a good starting point may be the characters per minute settings in the `TimeToReadCalculator` class. These values represent how many characters per minute a reader of the language is typically able to read. The library provides default values for Chinese, Japanese, and Korean, derived from the ratio between the reading speed of the language and of English; for other languages you can add your own values.
 
 ### Dealing with Long Extraction Time
 

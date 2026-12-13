@@ -73,10 +73,17 @@ namespace SmartReader
         public int NTopCandidates { get; set; } = 5;
 
         /// <summary>
-        /// The default number of characters an article must have in order to return a result
+        /// The minimum number of characters an article must have in order to return a result.
+        /// You can set language-based values.
         /// </summary>
         /// <value>Default: 500</value>
-        public int CharThreshold { get; set; } = 500;
+        public Dictionary<string, int> CharThreshold { get; set; } = new()
+        {
+            { "Default", 500 },
+            { "Chinese", 125 },
+            { "Japanese", 175 },
+            { "Korean", 300 }
+        };
 
         /// <summary>
         /// The default level of depth a node must have to be used for scoring
@@ -86,10 +93,17 @@ namespace SmartReader
         public int AncestorsDepth { get; set; } = 5;
 
         /// <summary>
-        /// The default number of characters a paragraph must have in order to be used for scoring
+        /// The minimum number of characters a paragraph must have in order to be used for scoring.
+        /// You can set language-based values.
         /// </summary>
         /// <value>Default: 25</value>
-        public int ParagraphThreshold { get; set; } = 25;
+        public Dictionary<string, int> ParagraphThreshold { get; set; } = new()
+        {
+            { "Default", 25 },
+            { "Chinese", 6 },
+            { "Japanese", 9 },
+            { "Korean", 15 }
+        };
 
         private static readonly IEnumerable<string> s_page = new string[] { "page" };
 
@@ -150,7 +164,10 @@ namespace SmartReader
         public Dictionary<string, int> MinContentLengthReadearable { get; set; } = new()
         {
             { "Default", 140 },
-            { "English", 140 }
+            { "English", 140 },
+            { "Chinese", 35 },
+            { "Japanese", 50 },
+            { "Korean", 85 }
         };
 
         /// <summary>The minumum cumulated 'score' used to determine if the document is readerable.</summary>
@@ -802,7 +819,7 @@ namespace SmartReader
             // Clean out elements with little content that have "share" in their id/class combinations from final top candidates,
             // which means we don't remove the top candidates even they have "share".
 
-            var shareElementThreshold = CharThreshold;
+            var shareElementThreshold = GetCharThresholdBasedOnLanguage();
 
             NodeUtility.ForEachElement(articleContent.Children, (topCandidate) =>
             {
@@ -1051,6 +1068,9 @@ namespace SmartReader
 
             var pageCacheHtml = task.Result;
 
+            int paragraphThreshold = GetParagraphThresholdBasedOnLanguage();
+            int charThreshold = GetCharThresholdBasedOnLanguage();
+
             while (true)
             {
                 // Cancel operation, if so requested
@@ -1259,7 +1279,7 @@ namespace SmartReader
 
                     // If this paragraph is less than 25 characters, don't even count it.
                     string innerText = NodeUtility.GetInnerText(elementToScore);
-                    if (innerText.Length < ParagraphThreshold)
+                    if (innerText.Length < paragraphThreshold)
                         continue;
 
                     // Exclude nodes with no ancestor.
@@ -1573,7 +1593,7 @@ namespace SmartReader
                 // finding the content, and the sieve approach gives us a higher likelihood of
                 // finding the -right- content.
                 var textLength = NodeUtility.GetInnerText(articleContent, true).Length;
-                if (textLength < CharThreshold)
+                if (textLength < charThreshold)
                 {
                     parseSuccessful = false;
                     page.InnerHtml = pageCacheHtml;
@@ -2287,6 +2307,8 @@ namespace SmartReader
             }
 
             double score = 0;
+            int minContentLength = GetMinContentLengthBasedOnLanguage();
+
             // This is a little cheeky, we use the accumulator 'score' to decide what to return from
             // this callback:			
             return totalNodes.Any(node =>
@@ -2308,12 +2330,12 @@ namespace SmartReader
                 }
 
                 var textContentLength = node.TextContent.AsSpan().Trim().Length;
-                if (textContentLength < GetMinContentLengthBasedOnLanguage())
+                if (textContentLength < minContentLength)
                 {
                     return false;
                 }
 
-                score += Math.Sqrt(textContentLength - GetMinContentLengthBasedOnLanguage());
+                score += Math.Sqrt(textContentLength - minContentLength);
 
                 if (score > MinScoreReaderable)
                 {
@@ -2347,6 +2369,11 @@ namespace SmartReader
 
             // Cancel operation, if so requested
             token.ThrowIfCancellationRequested();
+
+            // if the response headers did not provide a language, use the one declared by
+            // the document, so language-based settings are effective during parsing
+            if (string.IsNullOrEmpty(language))
+                language = Readability.GetDocumentLanguage(doc);
 
             var isReadable = IsProbablyReaderable();
 
@@ -2593,26 +2620,41 @@ namespace SmartReader
             _httpClientHandler = new Lazy<HttpMessageHandler>(() => clientHandler);
         }
 
-        /// <summary>Simple method to safely get minimum content length based on language</summary>        
-        private int GetMinContentLengthBasedOnLanguage()
+        /// <summary>Simple method to safely get the culture of the article</summary>
+        private CultureInfo GetArticleCulture()
         {
-            if (string.IsNullOrEmpty(this.language))
-                return MinContentLengthReadearable.GetOrDefault("Default", 140);
-
-            CultureInfo culture = CultureInfo.InvariantCulture;
-
-            try
+            if (!string.IsNullOrEmpty(this.language))
             {
-                culture = new CultureInfo(this.language);
+                try
+                {
+                    return new CultureInfo(this.language);
+                }
+                catch (CultureNotFoundException)
+                { }
             }
-            catch (CultureNotFoundException)
-            { }
 
-
-            var length = MinContentLengthReadearable.FirstOrDefault(x => culture.EnglishName.StartsWith(x.Key, StringComparison.Ordinal));
-
-            return length.Value > 0 ? length.Value : MinContentLengthReadearable.GetOrDefault("Default", 140);
+            return CultureInfo.InvariantCulture;
         }
+
+        /// <summary>Simple method to safely get the value for the article language
+        /// from a dictionary with language-based values</summary>
+        private int GetValueBasedOnLanguage(Dictionary<string, int> values, int defaultValue)
+        {
+            var culture = GetArticleCulture();
+
+            var value = values.FirstOrDefault(x => culture.EnglishName.StartsWith(x.Key, StringComparison.Ordinal));
+
+            return value.Value > 0 ? value.Value : values.GetOrDefault("Default", defaultValue);
+        }
+
+        /// <summary>Simple method to safely get minimum content length based on language</summary>        
+        private int GetMinContentLengthBasedOnLanguage() => GetValueBasedOnLanguage(MinContentLengthReadearable, 140);
+
+        /// <summary>Simple method to safely get the character threshold based on language</summary>
+        private int GetCharThresholdBasedOnLanguage() => GetValueBasedOnLanguage(CharThreshold, 500);
+
+        /// <summary>Simple method to safely get the paragraph threshold based on language</summary>
+        private int GetParagraphThresholdBasedOnLanguage() => GetValueBasedOnLanguage(ParagraphThreshold, 25);
 
         /// The following methods implement the standard dispose pattern
         ~Reader() => Dispose(false);

@@ -527,6 +527,31 @@ namespace SmartReader
 #nullable enable
 
         /// <summary>
+        /// Returns the language declared by the document (html lang attribute, xml:lang
+        /// attribute or meta tags), or null when none is found.
+        /// </summary>
+        /// <param name="doc">The document</param>
+        /// <returns>The language found, or null</returns>
+        internal static string? GetDocumentLanguage(IHtmlDocument doc)
+        {
+            var htmlElement = doc.GetElementsByTagName("html").GetItemByIndex(0);
+
+            string? language = htmlElement?.GetAttribute("lang");
+
+            if (string.IsNullOrEmpty(language))
+                language = htmlElement?.GetAttribute("xml:lang");
+
+            if (string.IsNullOrEmpty(language))
+                language = doc.QuerySelector("meta[http-equiv=\"Content-Language\"]")?.GetAttribute("content");
+
+            // this is wrong, but it's used
+            if (string.IsNullOrEmpty(language))
+                language = doc.QuerySelector("meta[name=\"lang\"]")?.GetAttribute("value");
+
+            return language;
+        }
+
+        /// <summary>
         /// Attempts to get metadata for the article.
         /// </summary>
         /// <param name="doc">The document</param>
@@ -688,11 +713,7 @@ namespace SmartReader
             IEnumerable<string?> LanguageHeuristics()
             {
                 yield return language;
-                yield return doc.GetElementsByTagName("html").GetItemByIndex(0).GetAttribute("lang");
-                yield return doc.GetElementsByTagName("html").GetItemByIndex(0).GetAttribute("xml:lang");
-                yield return doc.QuerySelector("meta[http-equiv=\"Content-Language\"]")?.GetAttribute("content");
-                // this is wrong, but it's used
-                yield return doc.QuerySelector("meta[name=\"lang\"]")?.GetAttribute("value");
+                yield return GetDocumentLanguage(doc);
             }
 
             metadata.Language = FirstNonEmptyValueOrDefault(LanguageHeuristics()) ?? "";

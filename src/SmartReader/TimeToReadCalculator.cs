@@ -19,6 +19,7 @@ namespace SmartReader
             { "Hebrew", 833 },
             { "Italian", 950 },
             { "Japanese", 357 },
+            { "Korean", 600 },
             { "Polish", 916 },
             { "Portuguese", 913 },
             { "Swedish", 917 },
@@ -28,7 +29,12 @@ namespace SmartReader
             { "Turkish", 1054 }
         };
 
-        // based on http://iovs.arvojournals.org/article.aspx?articleid=2166061
+        // values are based on http://iovs.arvojournals.org/article.aspx?articleid=2166061
+        // except Korean, which is not covered by that research: it is based on
+        // Brysbaert (2019), https://doi.org/10.1016/j.jml.2019.104047 (226 eojeol/min,
+        // i.e., space-delimited words) and on
+        // https://doi.org/10.3341/jkos.2016.57.4.642 (202.3 eojeol/min);
+        // with an average of ~2.9 characters per eojeol this gives roughly 600 characters/min
 
         public static TimeSpan Calculate(Article article)
         {
