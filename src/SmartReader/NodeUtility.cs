@@ -563,11 +563,6 @@ namespace SmartReader
             }
         }
 
-        internal static bool IsDataTable(IElement node)
-        {
-            return node.GetAttribute("datatable") is { Length: > 0 } datatable && datatable.Contains("true");
-        }
-
         /// <summary>
         /// Return an object indicating how many rows and columns this table has.
         /// </summary>

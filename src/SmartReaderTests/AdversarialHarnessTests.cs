@@ -1,5 +1,7 @@
+using SmartReader;
 using SmartReader.AdversarialHarness;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -133,6 +135,74 @@ namespace SmartReaderTests
                 if (File.Exists(outputPath))
                     File.Delete(outputPath);
             }
+        }
+
+        [Theory]
+        [InlineData("x")]
+        [InlineData("1e300")]
+        public void TestPresetReadabilityScoreDoesNotInfluenceExtraction(string score)
+        {
+            var control = Reader.ParseArticle(
+                "https://example.com/article",
+                text: AdversarialFixtures.CreateScoreInjectionDocument(null));
+            var article = Reader.ParseArticle(
+                "https://example.com/article",
+                text: AdversarialFixtures.CreateScoreInjectionDocument(score));
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Empty(article.Errors);
+            Assert.Equal(control.Content, article.Content);
+            Assert.DoesNotContain("INJECTED-CANDIDATE-MARKER", article.Content, StringComparison.Ordinal);
+            Assert.Contains("LEGITIMATE-CANDIDATE-MARKER", article.Content, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TestReadabilityScoreAttributeIsRemovedEvenInDebugMode()
+        {
+            var html = AdversarialFixtures.CreateScoreInjectionDocument(null).Replace(
+                "<div id=\"legitimate-candidate\">",
+                "<div id=\"legitimate-candidate\" readability-score=\"x\">",
+                StringComparison.Ordinal);
+            var logMessages = new List<string>();
+            var article = new Reader("https://example.com/article", html)
+            {
+                Debug = true,
+                LoggerDelegate = logMessages.Add
+            }.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.DoesNotContain("readability-score", article.Content, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(logMessages, message => message.Contains("readability-score=", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void TestPresetDataTableTrueDoesNotInfluenceExtraction()
+        {
+            const string tableWrapper = "<div id=\"layout-table-wrapper\"><table datatable=\"true\"><tr><td></td><td></td></tr><tr><td></td><td></td></tr></table></div>";
+            var injectedHtml = AdversarialFixtures.CreateArticleDocument(body: tableWrapper);
+            var controlHtml = AdversarialFixtures.CreateArticleDocument(body: tableWrapper.Replace(" datatable=\"true\"", "", StringComparison.Ordinal));
+            var article = new Reader("https://example.com/article", injectedHtml) { Debug = true }.GetArticle();
+            var control = new Reader("https://example.com/article", controlHtml) { Debug = true }.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Equal(control.Content, article.Content);
+            Assert.DoesNotContain("<table", article.Content, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("datatable", article.Content, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void TestPresetDataTableZeroDoesNotOverrideTableDetection()
+        {
+            const string table = "<table datatable=\"0\" summary=\"tabular data\"><tr><th>one</th><th>two</th></tr><tr><td>three</td><td>four</td></tr></table>";
+            var injectedHtml = AdversarialFixtures.CreateArticleDocument(body: table);
+            var controlHtml = AdversarialFixtures.CreateArticleDocument(body: table.Replace(" datatable=\"0\"", "", StringComparison.Ordinal));
+            var article = Reader.ParseArticle("https://example.com/article", text: injectedHtml);
+            var control = Reader.ParseArticle("https://example.com/article", text: controlHtml);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Equal(control.Content, article.Content);
+            Assert.Contains("<table", article.Content, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("datatable", article.Content, StringComparison.OrdinalIgnoreCase);
         }
 
         private static int CountOccurrences(string value, string needle)

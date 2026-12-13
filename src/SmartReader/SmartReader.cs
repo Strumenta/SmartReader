@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -67,6 +68,70 @@ namespace SmartReader
             public IElement Content { get; }
 
             public long Length { get; }
+        }
+
+        private sealed class ElementReferenceComparer : IEqualityComparer<IElement>
+        {
+            internal static readonly ElementReferenceComparer Instance = new();
+
+            public bool Equals(IElement? x, IElement? y)
+            {
+                return ReferenceEquals(x, y);
+            }
+
+            public int GetHashCode(IElement obj)
+            {
+                return RuntimeHelpers.GetHashCode(obj);
+            }
+        }
+
+        private sealed class ReadabilityNodeStates
+        {
+            private sealed class NodeState
+            {
+                internal double Score { get; set; }
+
+                internal bool IsDataTable { get; set; }
+            }
+
+            private readonly Dictionary<IElement, NodeState> states = new(ElementReferenceComparer.Instance);
+
+            internal double GetScore(IElement node)
+            {
+                return states.TryGetValue(node, out var state) ? state.Score : 0D;
+            }
+
+            internal void SetScore(IElement node, double score)
+            {
+                GetOrCreateState(node).Score = score;
+            }
+
+            internal void AddToScore(IElement node, double score)
+            {
+                var state = GetOrCreateState(node);
+                state.Score = state.Score > 0D ? state.Score + score : score;
+            }
+
+            internal bool IsDataTable(IElement node)
+            {
+                return states.TryGetValue(node, out var state) && state.IsDataTable;
+            }
+
+            internal void SetDataTable(IElement node, bool isDataTable)
+            {
+                GetOrCreateState(node).IsDataTable = isDataTable;
+            }
+
+            private NodeState GetOrCreateState(IElement node)
+            {
+                if (!states.TryGetValue(node, out var state))
+                {
+                    state = new NodeState();
+                    states.Add(node, state);
+                }
+
+                return state;
+            }
         }
 
         private List<Attempt> attempts = new();
@@ -741,12 +806,10 @@ namespace SmartReader
             if (!KeepClasses)
                 Readability.CleanClasses(articleContent, this.ClassesToPreserve);
 
-            // Remove attributes we set
-            if (!Debug)
-            {
-                CleanReaderAttributes(articleContent, "dataTable");
-                CleanReaderAttributes(articleContent, "readability-score");
-            }
+            // Remove the attribute names formerly used for internal state. Any instances
+            // remaining at this point necessarily came from the input document.
+            CleanReaderAttributes(articleContent, "datatable");
+            CleanReaderAttributes(articleContent, "readability-score");
         }
 
         /// <summary>
@@ -855,19 +918,19 @@ namespace SmartReader
         /// Prepare the article node for display. Clean out any inline styles,
         /// iframes, forms, strip extraneous &lt;p&gt; tags, etc.
         /// </summary>
-        private void PrepArticle(IElement articleContent, CancellationToken token)
+        private void PrepArticle(IElement articleContent, CancellationToken token, ReadabilityNodeStates nodeStates)
         {
             NodeUtility.CleanStyles(articleContent, token);
 
             // Check for data tables before we continue, to avoid removing items in
             // those tables, which will often be isolated even though they're
             // visually linked to other content-ful elements (text, images, etc.).
-            MarkDataTables(articleContent, token);
+            MarkDataTables(articleContent, token, nodeStates);
 
             FixLazyImages(articleContent, token);
 
-            CleanConditionally(articleContent, "form", token);
-            CleanConditionally(articleContent, "fieldset", token);
+            CleanConditionally(articleContent, "form", token, nodeStates);
+            CleanConditionally(articleContent, "fieldset", token, nodeStates);
             Clean(articleContent, "object", token);
             Clean(articleContent, "embed", token);
             Clean(articleContent, "footer", token);
@@ -896,9 +959,9 @@ namespace SmartReader
 
             // Do these last as the previous stuff may have removed junk
             // that will affect these
-            CleanConditionally(articleContent, "table", token);
-            CleanConditionally(articleContent, "ul", token);
-            CleanConditionally(articleContent, "div", token);
+            CleanConditionally(articleContent, "table", token, nodeStates);
+            CleanConditionally(articleContent, "ul", token, nodeStates);
+            CleanConditionally(articleContent, "div", token, nodeStates);
 
             // replace H1 with H2 as H1 should be only title that is displayed separately
             NodeUtility.ReplaceNodeTags(articleContent.GetElementsByTagName("h1"), "h2", token);
@@ -942,20 +1005,20 @@ namespace SmartReader
         /// Initialize a node with the readability object. Also checks the
         /// className/id for special names to add to its score.
         /// </summary>
-        private void InitializeNode(IElement node)
+        private void InitializeNode(IElement node, ReadabilityNodeStates nodeStates)
         {
-            SetReadabilityScore(node, 0);
+            nodeStates.SetScore(node, 0);
 
             switch (node.TagName)
             {
                 case "DIV":
-                    AddToReadabilityScore(node, 5);
+                    nodeStates.AddToScore(node, 5);
                     break;
 
                 case "PRE":
                 case "TD":
                 case "BLOCKQUOTE":
-                    AddToReadabilityScore(node, 3);
+                    nodeStates.AddToScore(node, 3);
                     break;
 
                 case "ADDRESS":
@@ -966,7 +1029,7 @@ namespace SmartReader
                 case "DT":
                 case "LI":
                 case "FORM":
-                    AddToReadabilityScore(node, -3);
+                    nodeStates.AddToScore(node, -3);
                     break;
 
                 case "H1":
@@ -976,37 +1039,11 @@ namespace SmartReader
                 case "H5":
                 case "H6":
                 case "TH":
-                    AddToReadabilityScore(node, -5);
+                    nodeStates.AddToScore(node, -5);
                     break;
             }
 
-            AddToReadabilityScore(node, GetClassWeight(node));
-        }
-
-        private void AddToReadabilityScore(IElement node, double score)
-        {
-            double current;
-
-            if ((current = GetReadabilityScore(node)) > 0d)
-            {
-                node.SetAttribute("readability-score", (current + score).ToString(CultureInfo.InvariantCulture.NumberFormat));
-            }
-            else
-            {
-                SetReadabilityScore(node, score);
-            }
-        }
-
-        private void SetReadabilityScore(IElement node, double score)
-        {
-            node.SetAttribute("readability-score", score.ToString(CultureInfo.InvariantCulture.NumberFormat));
-        }
-
-        private double GetReadabilityScore(IElement node)
-        {
-            return node.GetAttribute("readability-score") is { Length: > 0 } readabilityScore
-                ? double.Parse(readabilityScore, CultureInfo.InvariantCulture.NumberFormat)
-                : 0D;
+            nodeStates.AddToScore(node, GetClassWeight(node));
         }
 
         /// <summary>
@@ -1138,6 +1175,7 @@ namespace SmartReader
                     LoggerDelegate("Starting grabArticle loop");
 
                 var stripUnlikelyCandidates = FlagIsActive(Flags.StripUnlikelys);
+                var nodeStates = new ReadabilityNodeStates();
 
                 // First, node prepping. Trash nodes that look cruddy (like ones with the
                 // class name "comment", etc), and turn divs into P tags where they have been
@@ -1365,9 +1403,9 @@ namespace SmartReader
                             string.IsNullOrEmpty(ancestorEl.ParentElement?.TagName))
                             return;
 
-                        if (GetReadabilityScore(ancestorEl).CompareTo(0.0) == 0)
+                        if (nodeStates.GetScore(ancestorEl).CompareTo(0.0) == 0)
                         {
-                            InitializeNode(ancestorEl);
+                            InitializeNode(ancestorEl, nodeStates);
                             candidates.Add(ancestorEl);
                         }
 
@@ -1383,7 +1421,7 @@ namespace SmartReader
                         else
                             scoreDivider = level * 3;
 
-                        AddToReadabilityScore(ancestorEl, contentScore / scoreDivider);
+                        nodeStates.AddToScore(ancestorEl, contentScore / scoreDivider);
                     }, 0);
                 }                
 
@@ -1399,8 +1437,11 @@ namespace SmartReader
                     // Scale the final candidates score based on link density. Good content
                     // should have a relatively small link density (5% or less) and be mostly
                     // unaffected by this operation.
-                    var candidateScore = GetReadabilityScore(candidate) * (1 - NodeUtility.GetLinkDensity(candidate));
-                    SetReadabilityScore(candidate, candidateScore);
+                    var candidateScore = nodeStates.GetScore(candidate) * (1 - NodeUtility.GetLinkDensity(candidate));
+                    nodeStates.SetScore(candidate, candidateScore);
+
+                    if (Debug || Logging == ReportLevel.Info)
+                        LoggerDelegate($"Candidate {candidate.TagName} id='{candidate.Id}' class='{candidate.ClassName}' readability-score={candidateScore.ToString(CultureInfo.InvariantCulture)}");
 
                     for (var t = 0; t < NTopCandidates; t++)
                     {
@@ -1408,7 +1449,7 @@ namespace SmartReader
                         if (t < topCandidates.Count)
                             aTopCandidate = topCandidates[t];
 
-                        if (aTopCandidate is null || candidateScore > GetReadabilityScore(aTopCandidate))
+                        if (aTopCandidate is null || candidateScore > nodeStates.GetScore(aTopCandidate))
                         {
                             topCandidates.Insert(t, candidate);
                             if (topCandidates.Count > NTopCandidates)
@@ -1442,7 +1483,7 @@ namespace SmartReader
 
                     page.AppendChild(topCandidate);
 
-                    InitializeNode(topCandidate);
+                    InitializeNode(topCandidate, nodeStates);
                 }
                 else if (topCandidate != null)
                 {
@@ -1452,7 +1493,7 @@ namespace SmartReader
                     var alternativeCandidateAncestors = new List<List<INode>>();
                     for (var i = 1; i < topCandidates.Count; i++)
                     {
-                        if (GetReadabilityScore(topCandidates[i]) / GetReadabilityScore(topCandidate) >= 0.75)
+                        if (nodeStates.GetScore(topCandidates[i]) / nodeStates.GetScore(topCandidate) >= 0.75)
                         {
                             alternativeCandidateAncestors.Add(NodeUtility.GetNodeAncestors(topCandidates[i]));
                         }
@@ -1477,9 +1518,9 @@ namespace SmartReader
                         }
                     }
 
-                    if (GetReadabilityScore(topCandidate!).CompareTo(0.0) == 0)
+                    if (nodeStates.GetScore(topCandidate!).CompareTo(0.0) == 0)
                     {
-                        InitializeNode(topCandidate);
+                        InitializeNode(topCandidate, nodeStates);
                     }
 
                     // Because of our bonus system, parents of candidates might have scores
@@ -1491,18 +1532,18 @@ namespace SmartReader
                     // tree.
                     parentOfTopCandidate = topCandidate.ParentElement!;
 
-                    var lastScore = GetReadabilityScore(topCandidate);
+                    var lastScore = nodeStates.GetScore(topCandidate);
                     // The scores shouldn't get too low.
                     var scoreThreshold = lastScore / 3;
                     while (parentOfTopCandidate.TagName is not "BODY")
                     {
-                        if (GetReadabilityScore(parentOfTopCandidate).CompareTo(0.0) == 0)
+                        if (nodeStates.GetScore(parentOfTopCandidate).CompareTo(0.0) == 0)
                         {
                             parentOfTopCandidate = parentOfTopCandidate.ParentElement!;
                             continue;
                         }
 
-                        var parentScore = GetReadabilityScore(parentOfTopCandidate);
+                        var parentScore = nodeStates.GetScore(parentOfTopCandidate);
                         if (parentScore < scoreThreshold)
                             break;
                         if (parentScore > lastScore)
@@ -1512,7 +1553,7 @@ namespace SmartReader
                             break;
                         }
 
-                        lastScore = GetReadabilityScore(parentOfTopCandidate);
+                        lastScore = nodeStates.GetScore(parentOfTopCandidate);
                         parentOfTopCandidate = parentOfTopCandidate.ParentElement!;
                     }
 
@@ -1525,9 +1566,9 @@ namespace SmartReader
                         parentOfTopCandidate = topCandidate.ParentElement!;
                     }
 
-                    if (GetReadabilityScore(topCandidate).CompareTo(0.0) == 0)
+                    if (nodeStates.GetScore(topCandidate).CompareTo(0.0) == 0)
                     {
-                        InitializeNode(topCandidate);
+                        InitializeNode(topCandidate, nodeStates);
                     }
                 }
                 
@@ -1538,7 +1579,7 @@ namespace SmartReader
                 if (isPaging)
                     articleContent.Id = "readability-content";
 
-                var siblingScoreThreshold = Math.Max(10, GetReadabilityScore(topCandidate!) * 0.2);
+                var siblingScoreThreshold = Math.Max(10, nodeStates.GetScore(topCandidate!) * 0.2);
                 // Keep potential top candidate's parent node to try to get text direction of it later.
                 parentOfTopCandidate = topCandidate!.ParentElement!;
                 var siblings = parentOfTopCandidate.Children;
@@ -1560,10 +1601,10 @@ namespace SmartReader
 
                         // Give a bonus if sibling nodes and top candidates have the example same classname
                         if (string.Equals(sibling.ClassName, topCandidate.ClassName, StringComparison.Ordinal) && topCandidate.ClassName is not "")
-                            contentBonus += GetReadabilityScore(topCandidate) * 0.2;
+                            contentBonus += nodeStates.GetScore(topCandidate) * 0.2;
 
-                        if (GetReadabilityScore(sibling) > 0 &&
-                        ((GetReadabilityScore(sibling) + contentBonus) >= siblingScoreThreshold))
+                        if (nodeStates.GetScore(sibling) > 0 &&
+                        ((nodeStates.GetScore(sibling) + contentBonus) >= siblingScoreThreshold))
                         {
                             append = true;
                         }
@@ -1612,7 +1653,7 @@ namespace SmartReader
                     LoggerDelegate("<h2>Article content pre-prep:</h2>" + articleContent.InnerHtml);
 
                 // So we have all of the content that we need. Now we clean it up for presentation.
-                PrepArticle(articleContent, token);
+                PrepArticle(articleContent, token, nodeStates);
 
                 if (Debug || Logging == ReportLevel.Info)
                     LoggerDelegate("<h2>Article content post-prep:</h2>" + articleContent.InnerHtml);
@@ -1809,11 +1850,6 @@ namespace SmartReader
             return false;
         }
 
-        private static bool IsDataTable(IElement node)
-        {
-            return node.GetAttribute("dataTable") is { Length: > 0 } datatable && datatable.Contains("true");
-        }
-
         /// <summary>
         /// Return an object indicating how many rows and columns this table has.
         /// </summary>
@@ -1860,7 +1896,7 @@ namespace SmartReader
         /// similar checks as
         /// https://searchfox.org/mozilla-central/rev/f82d5c549f046cb64ce5602bfd894b7ae807c8f8/accessible/generic/TableAccessible.cpp#19
         /// </summary>
-        private void MarkDataTables(IElement root, CancellationToken token)
+        private void MarkDataTables(IElement root, CancellationToken token, ReadabilityNodeStates nodeStates)
         {
             var tables = root.GetElementsByTagName("table");
             for (var i = 0; i < tables.Length; i++)
@@ -1871,26 +1907,20 @@ namespace SmartReader
 
                 if (table.GetAttribute("role") is "presentation")
                 {
-                    table.SetAttribute("dataTable", "false");
-                    continue;
-                }
-
-                if (table.GetAttribute("dataTable") is "0")
-                {
-                    table.SetAttribute("dataTable", "false");
+                    nodeStates.SetDataTable(table, false);
                     continue;
                 }
 
                 if (table.GetAttribute("summary") is { Length: > 0 })
                 {
-                    table.SetAttribute("dataTable", "true");
+                    nodeStates.SetDataTable(table, true);
                     continue;
                 }
 
                 var caption = table.GetElementsByTagName("caption")?.ElementAtOrDefault(0);
                 if (caption != null && caption.ChildNodes.Length > 0)
                 {
-                    table.SetAttribute("dataTable", "true");
+                    nodeStates.SetDataTable(table, true);
                     continue;
                 }
 
@@ -1904,14 +1934,14 @@ namespace SmartReader
                 {
                     if (Debug || Logging == ReportLevel.Info)
                         LoggerDelegate("Data table because found data-y descendant");
-                    table.SetAttribute("dataTable", "true");
+                    nodeStates.SetDataTable(table, true);
                     continue;
                 }
 
                 // Nested tables indicate a layout table:
                 if (table.GetElementsByTagName("table").ElementAtOrDefault(0) != null)
                 {
-                    table.SetAttribute("dataTable", "false");
+                    nodeStates.SetDataTable(table, false);
                     continue;
                 }
 
@@ -1920,18 +1950,18 @@ namespace SmartReader
                 if (sizeInfo.Columns == 1 || sizeInfo.Rows == 1)
                 {
                     // single colum/row tables are commonly used for page layout purposes.
-                    table.SetAttribute("dataTable", "false");
+                    nodeStates.SetDataTable(table, false);
                     continue;
                 }
 
                 if (sizeInfo.Rows >= 10 || sizeInfo.Columns > 4)
                 {
-                    table.SetAttribute("dataTable", "true");
+                    nodeStates.SetDataTable(table, true);
                     continue;
                 }
                 // Now just go by size entirely:
                 if (sizeInfo.Rows * sizeInfo.Columns > 10)
-                    table.SetAttribute("dataTable", "true");
+                    nodeStates.SetDataTable(table, true);
             }
         }
 
@@ -2059,7 +2089,7 @@ namespace SmartReader
         /// <para>Clean an element of all tags of type "tag" if they look fishy.</para>
         /// <para>Fishy" is an algorithm based on content length, classnames, link density, number of images and embeds, etc.</para>
         /// </summary>
-        private void CleanConditionally(IElement e, string tag, CancellationToken token)
+        private void CleanConditionally(IElement e, string tag, CancellationToken token, ReadabilityNodeStates nodeStates)
         {
             if (!FlagIsActive(Flags.CleanConditionally))
                 return;
@@ -2088,13 +2118,13 @@ namespace SmartReader
                 }
 
                 // First check if this node IS data table, in which case don't remove it.
-                if (tag is "table" && IsDataTable(node))
+                if (tag is "table" && nodeStates.IsDataTable(node))
                 {
                     return false;
                 }
 
                 // Next check if we're inside a data table, in which case don't remove it as well.
-                if (HasAncestorTag(node, "table", -1, IsDataTable))
+                if (HasAncestorTag(node, "table", -1, nodeStates.IsDataTable))
                 {
                     return false;
                 }
@@ -2105,7 +2135,7 @@ namespace SmartReader
                 }
 
                 // keep element if it has a data tables
-                if (node.GetElementsByTagName("table").Any(tbl => IsDataTable(tbl)))
+                if (node.GetElementsByTagName("table").Any(tbl => nodeStates.IsDataTable(tbl)))
                 {
                     return false;
                 }
