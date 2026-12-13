@@ -15,8 +15,10 @@ namespace SmartReader
     {
         // All of the regular expressions in use within readability.
         // Defined up here so we don't instantiate them repeatedly in loops.
-        private static readonly Regex RE_HasContent = new Regex(@"\S$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex RE_HashUrl    = new Regex(@"^#.+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        internal static readonly TimeSpan RegexMatchTimeout = TimeSpan.FromSeconds(2);
+
+        private static readonly Regex RE_HasContent = new Regex(@"\S$", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexMatchTimeout);
+        private static readonly Regex RE_HashUrl    = new Regex(@"^#.+", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexMatchTimeout);
 
         private static readonly string[] divToPElems = { "BLOCKQUOTE", "DL", "DIV", "IMG", "OL", "P", "PRE", "TABLE", "UL" };
 
@@ -206,6 +208,105 @@ namespace SmartReader
             return node.QuerySelectorAll(string.Join(",", tagNames));
         }
 
+        internal static bool ContainsImageExtension(string value, bool ignoreCase = false)
+        {
+            return ContainsImageExtension(value, 0, value.Length, ignoreCase);
+        }
+
+        internal static bool LooksLikeLazyImageSrcset(string value)
+        {
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (!IsImageExtensionAt(value, i, true))
+                    continue;
+
+                var position = i + ImageExtensionLengthAt(value, i, value.Length, true);
+                if (position >= value.Length || !char.IsWhiteSpace(value[position]))
+                    continue;
+
+                while (position < value.Length && char.IsWhiteSpace(value[position]))
+                    position++;
+
+                if (position < value.Length && char.IsDigit(value[position]))
+                    return true;
+            }
+
+            return false;
+        }
+
+        internal static bool LooksLikeLazyImageSrc(string value)
+        {
+            var start = 0;
+            while (start < value.Length && char.IsWhiteSpace(value[start]))
+                start++;
+
+            var end = value.Length;
+            while (end > start && char.IsWhiteSpace(value[end - 1]))
+                end--;
+
+            if (start == end)
+                return false;
+
+            for (var i = start; i < end; i++)
+            {
+                if (char.IsWhiteSpace(value[i]))
+                    return false;
+            }
+
+            for (var i = start + 1; i < end; i++)
+            {
+                if (IsImageExtensionAt(value, i, end, true))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool ContainsImageExtension(string value, int start, int end, bool ignoreCase)
+        {
+            for (var i = start; i < end; i++)
+            {
+                if (IsImageExtensionAt(value, i, end, ignoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsImageExtensionAt(string value, int index, bool ignoreCase)
+        {
+            return IsImageExtensionAt(value, index, value.Length, ignoreCase);
+        }
+
+        private static bool IsImageExtensionAt(string value, int index, int end, bool ignoreCase)
+        {
+            return ImageExtensionLengthAt(value, index, end, ignoreCase) > 0;
+        }
+
+        private static int ImageExtensionLengthAt(string value, int index, int end, bool ignoreCase)
+        {
+            if (index >= end || value[index] != '.')
+                return 0;
+
+            var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (HasExtensionAt(value, index, end, ".jpeg", comparison))
+                return 5;
+            if (HasExtensionAt(value, index, end, ".jpg", comparison))
+                return 4;
+            if (HasExtensionAt(value, index, end, ".png", comparison))
+                return 4;
+            if (HasExtensionAt(value, index, end, ".webp", comparison))
+                return 5;
+
+            return 0;
+        }
+
+        private static bool HasExtensionAt(string value, int index, int end, string extension, StringComparison comparison)
+        {
+            return index + extension.Length <= end
+                && string.Compare(value, index, extension, 0, extension.Length, comparison) == 0;
+        }
+
         /// <summary>
         /// Iteratively flattens elements deeper than the maximum root-to-leaf element depth,
         /// moving them as siblings of their deepest allowed ancestor. This bounds recursive
@@ -299,7 +400,7 @@ namespace SmartReader
                         return;
                     }
 
-                    if (Regex.IsMatch(attr.Value, @"\.(jpg|jpeg|png|webp)"))
+                    if (ContainsImageExtension(attr.Value))
                     {
                         return;
                     }
@@ -342,7 +443,7 @@ namespace SmartReader
                         }
 
                         if (attr.Name is "src" or "srcset"
-                        || Regex.IsMatch(attr.Value, @"\.(jpg|jpeg|png|webp)"))
+                        || ContainsImageExtension(attr.Value))
                         {
                             if (string.Equals(newImg.GetAttribute(attr.Name), attr.Value, StringComparison.Ordinal))
                             {

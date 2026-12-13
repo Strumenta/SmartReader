@@ -288,27 +288,29 @@ namespace SmartReader
         private Regex RE_ShareElements        = G_RE_ShareElements;        
 
         // Use global Regex that are pre-compiled and shared across instances (that have not customized anything)
-        private static readonly Regex G_RE_UnlikelyCandidates = new Regex(@"-ad-|ai2html|banner|breadcrumbs|combx|comment|community|cover-wrap|disqus|extra|footer|gdpr|header|legends|menu|related|remark|replies|rss|shoutbox|sidebar|skyscraper|social|sponsor|supplemental|ad-break|agegate|pagination|pager|popup|yom-remote|reacties|commentaires|Kommentare|comentarios", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_OkMaybeItsACandidate = new Regex(@"and|article|body|column|content|main|mathjax|shadow", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_Positive = new Regex(@"article|body|content|entry|hentry|h-entry|main|page|pagination|post|text|blog|story", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_Negative = new Regex(@"-ad-|hidden|^hid$|hid$|hid|^hid|banner|combx|comment|com-|contact|footer|gdpr|masthead|media|meta|outbrain|promo|related|scroll|share|shoutbox|sidebar|skyscraper|sponsor|shopping|tags|widget", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_Extraneous = new Regex(@"print|archive|comment|discuss|e[\-]?mail|share|reply|all|login|sign|single|utility", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_Byline = new Regex(@"byline|author|dateline|writtenby|p-author", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_Videos = new Regex(@"\/\/(www\.)?((dailymotion|youtube|youtube-nocookie|player\.vimeo|v\.qq|bilibili|live.bilibili)\.com|(archive|upload\.wikimedia)\.org|player\.twitch\.tv)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_ShareElements = new Regex(@"(\b|_)(share|sharedaddy)(\b|_)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_RE_B64DataUrl = new Regex(@"^data:\s*([^\s;,]+)\s*;\s*base64\s*,", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex G_RE_UnlikelyCandidates = new Regex(@"-ad-|ai2html|banner|breadcrumbs|combx|comment|community|cover-wrap|disqus|extra|footer|gdpr|header|legends|menu|related|remark|replies|rss|shoutbox|sidebar|skyscraper|social|sponsor|supplemental|ad-break|agegate|pagination|pager|popup|yom-remote|reacties|commentaires|Kommentare|comentarios", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_OkMaybeItsACandidate = new Regex(@"and|article|body|column|content|main|mathjax|shadow", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_Positive = new Regex(@"article|body|content|entry|hentry|h-entry|main|page|pagination|post|text|blog|story", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_Negative = new Regex(@"-ad-|hidden|^hid$|hid$|hid|^hid|banner|combx|comment|com-|contact|footer|gdpr|masthead|media|meta|outbrain|promo|related|scroll|share|shoutbox|sidebar|skyscraper|sponsor|shopping|tags|widget", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_Extraneous = new Regex(@"print|archive|comment|discuss|e[\-]?mail|share|reply|all|login|sign|single|utility", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_Byline = new Regex(@"byline|author|dateline|writtenby|p-author", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_Videos = new Regex(@"\/\/(www\.)?((dailymotion|youtube|youtube-nocookie|player\.vimeo|v\.qq|bilibili|live.bilibili)\.com|(archive|upload\.wikimedia)\.org|player\.twitch\.tv)", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_ShareElements = new Regex(@"(\b|_)(share|sharedaddy)(\b|_)", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_RE_B64DataUrl = new Regex(@"^data:\s*([^\s;,]+)\s*;\s*base64\s*,", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
         // Commas as used in Latin, Sindhi, Chinese and various other scripts.
         // see: https://en.wikipedia.org/wiki/Comma#Comma_variants
-        private static readonly Regex G_RE_Commas = new Regex(@"\u002C|\u060C|\uFE50|\uFE10|\uFE11|\u2E41|\u2E34|\u2E32|\uFF0C", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex G_RE_Commas = new Regex(@"\u002C|\u060C|\uFE50|\uFE10|\uFE11|\u2E41|\u2E34|\u2E32|\uFF0C", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
         // used to see if a node's content matches words commonly used for ad blocks or loading indicators
-        private static readonly Regex G_AdWords = new Regex(@"^(ad(vertising|vertisement)?|pub(licité)?|werb(ung)?|广告|Реклама|Anuncio|pubblicità)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex G_LoadingWords = new Regex(@"^((loading|正在加载|Загрузка|chargement|cargando|caricamento)(…|\.\.\.)?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex G_AdWords = new Regex(@"^(ad(vertising|vertisement)?|pub(licité)?|werb(ung)?|广告|Реклама|Anuncio|pubblicità)$", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex G_LoadingWords = new Regex(@"^((loading|正在加载|Загрузка|chargement|cargando|caricamento)(…|\.\.\.)?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
-        private static readonly Regex RE_Whitespace = new Regex(@"^\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex RE_Whitespace = new Regex(@"^\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
         // used to check that a paragraph ends with a sentence (i.e. a dot)
-        private static readonly Regex G_RE_EndsWithDot = new Regex(@"\.( |$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex G_RE_EndsWithDot = new Regex(@"\.( |$)", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+
+        private static readonly Regex RE_Mustache = new Regex(@"{{.*?}}", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
         private readonly string[] alterToDivExceptions = { "ARTICLE", "DIV", "P", "SECTION", "OL", "UL" };
 
@@ -353,6 +355,69 @@ namespace SmartReader
             return BrowsingContext.New(Configuration.Default.With(new HeaderEncodingProvider(charset!)));
         }
 
+        private static string RemoveEmptyParagraphs(string html)
+        {
+            if (html is null)
+                throw new ArgumentNullException(nameof(html));
+
+            // Matches <p ...> with only spaces or &nbsp; inside
+            StringBuilder? cleaned = null;
+            var copyPosition = 0;
+            var position = 0;
+
+            while (position < html.Length)
+            {
+                var start = html.IndexOf("<p", position, StringComparison.OrdinalIgnoreCase);
+                if (start < 0)
+                    break;
+
+                var cursor = start + 2;
+                while (cursor < html.Length && html[cursor] != '>')
+                    cursor++;
+
+                if (cursor == html.Length)
+                    break;
+
+                cursor++;
+
+                while (cursor < html.Length)
+                {
+                    if (char.IsWhiteSpace(html[cursor]))
+                    {
+                        cursor++;
+                    }
+                    else if (cursor + 6 <= html.Length
+                        && string.Compare(html, cursor, "&nbsp;", 0, 6, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        cursor += 6;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                if (cursor + 4 <= html.Length
+                    && string.Compare(html, cursor, "</p>", 0, 4, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    cleaned ??= new StringBuilder(html.Length);
+                    cleaned.Append(html, copyPosition, start - copyPosition);
+                    copyPosition = cursor + 4;
+                    position = copyPosition;
+                }
+                else
+                {
+                    position = Math.Max(cursor, start + 2);
+                }
+            }
+
+            if (cleaned is null)
+                return html;
+
+            cleaned.Append(html, copyPosition, html.Length - copyPosition);
+            return cleaned.ToString();
+        }
+
         private IHtmlDocument ParseDocument(string text)
         {
             var context = CreateBrowsingContext();
@@ -360,14 +425,7 @@ namespace SmartReader
 
             if (PreCleanPage)
             {
-                return parser.ParseDocument(
-                    Regex.Replace(
-                        text,
-                        @"<p[^>]*>\s*(?:&nbsp;|\s)*</p>", // Matches <p ...> with only spaces or &nbsp; inside
-                        string.Empty,
-                        RegexOptions.IgnoreCase | RegexOptions.Multiline
-                    )
-                );
+                return parser.ParseDocument(RemoveEmptyParagraphs(text));
             }
             else
             {
@@ -385,12 +443,7 @@ namespace SmartReader
                 using var reader = new StreamReader(source, context.GetDefaultEncoding());
                 string htmlContent = reader.ReadToEnd();
 
-                string cleanedHtml = Regex.Replace(
-                    htmlContent,
-                    @"<p[^>]*>\s*(?:&nbsp;|\s)*</p>",
-                    string.Empty,
-                    RegexOptions.IgnoreCase | RegexOptions.Multiline
-                );
+                string cleanedHtml = RemoveEmptyParagraphs(htmlContent);
 
                 using var cleanedStream = new MemoryStream(context.GetDefaultEncoding().GetBytes(cleanedHtml));
 
@@ -412,12 +465,7 @@ namespace SmartReader
                 using var reader = new StreamReader(source, context.GetDefaultEncoding());
                 string htmlContent = reader.ReadToEnd();
 
-                string cleanedHtml = Regex.Replace(
-                    htmlContent,
-                    @"<p[^>]*>\s*(?:&nbsp;|\s)*</p>",
-                    string.Empty,
-                    RegexOptions.IgnoreCase | RegexOptions.Multiline
-                );
+                string cleanedHtml = RemoveEmptyParagraphs(htmlContent);
 
                 using var cleanedStream = new MemoryStream(context.GetDefaultEncoding().GetBytes(cleanedHtml));
 
@@ -1117,7 +1165,7 @@ namespace SmartReader
                 if (articleByline != null)
                 {
                     // we remove residual mustache (or similar templating) references
-                    articleByline = Regex.Replace(articleByline.StartsWith("by", StringComparison.Ordinal) ? articleByline.Substring(2) : articleByline, @"{{.*?}}", "").Trim();
+                    articleByline = RE_Mustache.Replace(articleByline.StartsWith("by", StringComparison.Ordinal) ? articleByline.Substring(2) : articleByline, "").Trim();
                 }
 
                 return true;
@@ -2000,7 +2048,7 @@ namespace SmartReader
                             continue;
                         }
 
-                        if (Regex.IsMatch(attr.Value, @"\.(jpg|jpeg|png|webp)"))
+                        if (NodeUtility.ContainsImageExtension(attr.Value))
                         {
                             srcCouldBeRemoved = true;
                             break;
@@ -2037,11 +2085,11 @@ namespace SmartReader
                         continue;
                     }
                     string copyTo = "";
-                    if (Regex.IsMatch(attr.Value, @"\.(jpg|jpeg|png|webp)\s+\d", RegexOptions.IgnoreCase))
+                    if (NodeUtility.LooksLikeLazyImageSrcset(attr.Value))
                     {
                         copyTo = "srcset";
                     }
-                    else if (Regex.IsMatch(attr.Value, @"^\s*\S+\.(jpg|jpeg|png|webp)\S*\s*$", RegexOptions.IgnoreCase))
+                    else if (NodeUtility.LooksLikeLazyImageSrc(attr.Value))
                     {
                         copyTo = "src";
                     }
@@ -2631,6 +2679,11 @@ namespace SmartReader
             return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
         }
 
+        private static Regex CreateRegexWithTimeout(string pattern)
+        {
+            return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        }
+
         /// <summary>Allow to replace the default regular expressions</summary>
         /// <param name="expression">A RegularExpression indicating the expression to change</param>
         /// <param name="newExpression">A string representing the new option</param> 
@@ -2639,28 +2692,28 @@ namespace SmartReader
             switch (expression)
             {
                 case RegularExpressions.UnlikelyCandidates:
-                    RE_UnlikelyCandidates = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_UnlikelyCandidates = CreateRegexWithTimeout(newExpression);
                     break;
                 case RegularExpressions.PossibleCandidates:
-                    RE_OkMaybeItsACandidate = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_OkMaybeItsACandidate = CreateRegexWithTimeout(newExpression);
                     break;
                 case RegularExpressions.Positive:
-                    RE_Positive = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Positive = CreateRegexWithTimeout(newExpression);
                     break;
                 case RegularExpressions.Negative:
-                    RE_Negative = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Negative = CreateRegexWithTimeout(newExpression);
                     break;
                 case RegularExpressions.Extraneous:
-                    RE_Extraneous = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Extraneous = CreateRegexWithTimeout(newExpression);
                     break;
                 case RegularExpressions.Byline:
-                    RE_Byline = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Byline = CreateRegexWithTimeout(newExpression);
                     break;
                 case RegularExpressions.Videos:
-                    RE_Videos = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Videos = CreateRegexWithTimeout(newExpression);
                     break;
                 case RegularExpressions.ShareElements:
-                    RE_ShareElements = new Regex(newExpression, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_ShareElements = CreateRegexWithTimeout(newExpression);
                     break;
                 default:
                     break;
@@ -2675,29 +2728,29 @@ namespace SmartReader
             switch (expression)
             {
                 case RegularExpressions.UnlikelyCandidates:
-                    RE_UnlikelyCandidates = new Regex($"{RE_UnlikelyCandidates}|{option}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_UnlikelyCandidates = CreateRegexWithTimeout($"{RE_UnlikelyCandidates}|{option}");
                     break;
                 case RegularExpressions.PossibleCandidates:
-                    RE_OkMaybeItsACandidate = new Regex($"{RE_OkMaybeItsACandidate}|{option}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_OkMaybeItsACandidate = CreateRegexWithTimeout($"{RE_OkMaybeItsACandidate}|{option}");
                     break;
                 case RegularExpressions.Positive:
-                    RE_Positive = new Regex($"{RE_Positive}|{option}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Positive = CreateRegexWithTimeout($"{RE_Positive}|{option}");
                     break;
                 case RegularExpressions.Negative:
-                    RE_Negative = new Regex($"{RE_Negative}|{option}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Negative = CreateRegexWithTimeout($"{RE_Negative}|{option}");
                     break;
                 case RegularExpressions.Extraneous:
-                    RE_Extraneous = new Regex($"{RE_Extraneous}|{option}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Extraneous = CreateRegexWithTimeout($"{RE_Extraneous}|{option}");
                     break;
                 case RegularExpressions.Byline:
-                    RE_Byline = new Regex($"{RE_Byline}|{option}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Byline = CreateRegexWithTimeout($"{RE_Byline}|{option}");
                     break;
                 case RegularExpressions.Videos:
                     string original = RE_Videos.ToString().Substring(0, RE_Videos.ToString().Length - 1);
-                    RE_Videos = new Regex($"{original}|{option})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_Videos = CreateRegexWithTimeout($"{original}|{option})");
                     break;
                 case RegularExpressions.ShareElements:
-                    RE_ShareElements = new Regex($"(\b|_)(share|sharedaddy|{option})(\b|_)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    RE_ShareElements = CreateRegexWithTimeout($"(\b|_)(share|sharedaddy|{option})(\b|_)");
                     break;
                 default:
                     break;

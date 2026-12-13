@@ -103,8 +103,8 @@ namespace SmartReader
         /// <value>The length in chars of <c>TextContent</c></value>
         public int Length => TextContent.Length;
 
-        private static readonly Regex RE_EliminateTabs = new Regex("\t+", RegexOptions.Compiled);
-        private static readonly Regex RE_NormalizeNewLines = new Regex("(\\r?\\n){3,}", RegexOptions.Compiled);
+        private static readonly Regex RE_EliminateTabs = new Regex("\t+", RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
+        private static readonly Regex RE_NormalizeNewLines = new Regex("(\\r?\\n){3,}", RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
 
         /// <summary>The function that identify the language. The default method just returns the

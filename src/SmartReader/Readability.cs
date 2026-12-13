@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -19,13 +20,10 @@ namespace SmartReader
     /// </summary>
     internal static class Readability
     {
-        private static readonly Regex RE_Normalize =
-            new Regex(@"\s{2,}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex RE_Tokenize = new Regex(@"\W+", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
-        private static readonly Regex RE_SrcSetUrl = new Regex(@"(\S+)(\s+[\d.]+[xw])?(\s*(?:,|$))",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        private static readonly Regex RE_Tokenize = new Regex(@"\W+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex RE_UrlDate = new Regex("/(?<year>[0-9]{4})/(?<month>[0-9]{2})/((?<day>[0-9]{2})/)?",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
         // See: https://schema.org/Article
         private static readonly HashSet<string> JsonLdArticleTypes = new(new[]
@@ -141,19 +139,343 @@ namespace SmartReader
 
                 if (media.GetAttribute("srcset") is string srcset)
                 {
-                    var newSrcset = RE_SrcSetUrl.Replace(srcset,
-                        (input) =>
-                        {
-                            return uri.ToAbsoluteURI(input.Groups[1].Value) + (input.Groups[2]?.Value ?? "") +
-                                   input.Groups[3].Value;
-                        });
-
-                    media.SetAttribute("srcset", newSrcset);
+                    media.SetAttribute("srcset", AbsolutizeSrcset(srcset, uri));
                 }
             }
         }
 
+        private static string AbsolutizeSrcset(string srcset, Uri uri)
+        {
+            var result = new StringBuilder(srcset.Length);
+            var position = 0;
+
+            while (position < srcset.Length)
+            {
+                if (char.IsWhiteSpace(srcset[position]))
+                {
+                    result.Append(srcset[position]);
+                    position++;
+                    continue;
+                }
+
+                if (!TryMatchSrcsetCandidate(srcset, position, out var urlEnd, out var descriptorEnd,
+                        out var separatorEnd, out var hasComma))
+                {
+                    var tokenEnd = position;
+                    while (tokenEnd < srcset.Length && !char.IsWhiteSpace(srcset[tokenEnd]))
+                        tokenEnd++;
+
+                    result.Append(srcset, position, tokenEnd - position);
+                    position = tokenEnd;
+                    continue;
+                }
+
+                result.Append(uri.ToAbsoluteURI(srcset.Substring(position, urlEnd - position)));
+
+                if (descriptorEnd > urlEnd)
+                    result.Append(srcset, urlEnd, descriptorEnd - urlEnd);
+
+                var separatorStart = descriptorEnd > urlEnd ? descriptorEnd : urlEnd;
+                result.Append(srcset, separatorStart, separatorEnd - separatorStart);
+
+                if (hasComma)
+                {
+                    result.Append(',');
+                    separatorEnd++;
+                }
+
+                position = separatorEnd;
+            }
+
+            return result.ToString();
+        }
+
+        private static bool TryMatchSrcsetCandidate(string srcset, int start, out int urlEnd,
+            out int descriptorEnd, out int separatorEnd, out bool hasComma)
+        {
+            urlEnd = 0;
+            descriptorEnd = 0;
+            separatorEnd = 0;
+            hasComma = false;
+
+            var tokenEnd = start;
+            while (tokenEnd < srcset.Length && !char.IsWhiteSpace(srcset[tokenEnd]))
+                tokenEnd++;
+
+            if (TryMatchSrcsetDescriptor(srcset, tokenEnd, out var candidateDescriptorEnd)
+                && TryMatchSrcsetSeparator(srcset, candidateDescriptorEnd, out separatorEnd, out hasComma))
+            {
+                urlEnd = tokenEnd;
+                descriptorEnd = candidateDescriptorEnd;
+                return true;
+            }
+
+            if (TryMatchSrcsetSeparator(srcset, tokenEnd, out separatorEnd, out hasComma))
+            {
+                urlEnd = tokenEnd;
+                descriptorEnd = tokenEnd;
+                return true;
+            }
+
+            for (var candidateEnd = tokenEnd - 1; candidateEnd > start; candidateEnd--)
+            {
+                if (srcset[candidateEnd] != ',')
+                    continue;
+
+                urlEnd = candidateEnd;
+                descriptorEnd = candidateEnd;
+                separatorEnd = candidateEnd;
+                hasComma = true;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryMatchSrcsetDescriptor(string srcset, int start, out int end)
+        {
+            end = start;
+            if (start >= srcset.Length || !char.IsWhiteSpace(srcset[start]))
+                return false;
+
+            var position = start;
+            while (position < srcset.Length && char.IsWhiteSpace(srcset[position]))
+                position++;
+
+            var numberStart = position;
+            while (position < srcset.Length && (char.IsDigit(srcset[position]) || srcset[position] == '.'))
+                position++;
+
+            if (position == numberStart
+                || position >= srcset.Length
+                || srcset[position] is not ('x' or 'X' or 'w' or 'W'))
+                return false;
+
+            end = position + 1;
+            return true;
+        }
+
+        private static bool TryMatchSrcsetSeparator(string srcset, int start, out int separatorEnd, out bool hasComma)
+        {
+            separatorEnd = start;
+            while (separatorEnd < srcset.Length && char.IsWhiteSpace(srcset[separatorEnd]))
+                separatorEnd++;
+
+            hasComma = separatorEnd < srcset.Length && srcset[separatorEnd] == ',';
+            return hasComma || separatorEnd == srcset.Length;
+        }
+
         private static readonly char[] titleSeparators = { '|', '-', '»', '/', '>' };
+
+        private static string RemoveSiteNameSuffix(string title, string siteName)
+        {
+            StringBuilder? result = null;
+            var copyPosition = 0;
+            var lineStart = 0;
+
+            while (lineStart <= title.Length)
+            {
+                var lineEnd = title.IndexOf('\n', lineStart);
+                if (lineEnd < 0)
+                    lineEnd = title.Length;
+
+                var lastCaptureEnd = -1;
+                var searchStart = lineStart;
+                while (searchStart < lineEnd)
+                {
+                    var index = title.IndexOf(siteName, searchStart, StringComparison.OrdinalIgnoreCase);
+                    if (index < 0 || index + siteName.Length > lineEnd)
+                        break;
+
+                    if (index - 3 >= lineStart
+                        && title[index - 3] == ' '
+                        && IsCleanTitleSeparator(title[index - 2])
+                        && title[index - 1] == ' ')
+                    {
+                        lastCaptureEnd = index - 3;
+                    }
+
+                    searchStart = index + 1;
+                }
+
+                if (lastCaptureEnd >= 0)
+                {
+                    result ??= new StringBuilder(title.Length);
+                    result.Append(title, copyPosition, lineStart - copyPosition);
+                    result.Append(title, lineStart, lastCaptureEnd - lineStart);
+                    copyPosition = lineEnd;
+                }
+
+                if (lineEnd == title.Length)
+                    break;
+
+                lineStart = lineEnd + 1;
+            }
+
+            if (result is null)
+                return title;
+
+            result.Append(title, copyPosition, title.Length - copyPosition);
+            return result.ToString();
+        }
+
+        private static bool IsCleanTitleSeparator(char value)
+        {
+            return value is '|' or '-' or '\\' or '/' or '>' or '»';
+        }
+
+        private static bool IsArticleTitleSeparator(char value)
+        {
+            return value is '|' or '-' or '–' or '—' or '\\' or '/' or '>' or '»';
+        }
+
+        private static bool IsHierarchicalTitleSeparator(char value)
+        {
+            return value is '\\' or '/' or '>' or '»';
+        }
+
+        private static bool HasSpacedTitleSeparator(string value, bool hierarchicalOnly)
+        {
+            return FindSpacedTitleSeparators(value, hierarchicalOnly) >= 0;
+        }
+
+        private static int FindSpacedTitleSeparators(string value, bool hierarchicalOnly, bool findLast = false)
+        {
+            var result = -1;
+            var position = 0;
+
+            while (position + 2 < value.Length)
+            {
+                var separator = value[position + 1];
+                var isSeparator = hierarchicalOnly
+                    ? IsHierarchicalTitleSeparator(separator)
+                    : IsArticleTitleSeparator(separator);
+
+                if (char.IsWhiteSpace(value[position])
+                    && isSeparator
+                    && char.IsWhiteSpace(value[position + 2]))
+                {
+                    result = position;
+                    if (!findLast)
+                        return result;
+
+                    position += 3;
+                }
+                else
+                {
+                    position++;
+                }
+            }
+
+            return result;
+        }
+
+        private static string RemoveSpacedTitleSeparators(string value)
+        {
+            StringBuilder? result = null;
+            var copyPosition = 0;
+            var position = 0;
+
+            while (position + 2 < value.Length)
+            {
+                if (char.IsWhiteSpace(value[position])
+                    && IsArticleTitleSeparator(value[position + 1])
+                    && char.IsWhiteSpace(value[position + 2]))
+                {
+                    result ??= new StringBuilder(value.Length);
+                    result.Append(value, copyPosition, position - copyPosition);
+                    position += 3;
+                    copyPosition = position;
+                }
+                else
+                {
+                    position++;
+                }
+            }
+
+            if (result is null)
+                return value;
+
+            result.Append(value, copyPosition, value.Length - copyPosition);
+            return result.ToString();
+        }
+
+        private static string RemoveLeadingTitleSeparators(string value)
+        {
+            var position = 0;
+            while (position < value.Length && IsArticleTitleSeparator(value[position]))
+                position++;
+
+            return position == 0 ? value : value.Substring(position);
+        }
+
+        private static int TitleWordCount(string value)
+        {
+            var count = 1;
+            var inWhitespace = false;
+
+            foreach (var character in value)
+            {
+                if (char.IsWhiteSpace(character))
+                {
+                    if (!inWhitespace)
+                    {
+                        count++;
+                        inWhitespace = true;
+                    }
+                }
+                else
+                {
+                    inWhitespace = false;
+                }
+            }
+
+            return count;
+        }
+
+        private static string NormalizeWhitespaceRuns(string value)
+        {
+            var firstRun = -1;
+            for (var i = 0; i + 1 < value.Length; i++)
+            {
+                if (char.IsWhiteSpace(value[i]) && char.IsWhiteSpace(value[i + 1]))
+                {
+                    firstRun = i;
+                    break;
+                }
+            }
+
+            if (firstRun < 0)
+                return value;
+
+            var result = new StringBuilder(value.Length);
+            result.Append(value, 0, firstRun);
+
+            var position = firstRun;
+            while (position < value.Length)
+            {
+                if (char.IsWhiteSpace(value[position]))
+                {
+                    var runEnd = position + 1;
+                    while (runEnd < value.Length && char.IsWhiteSpace(value[runEnd]))
+                        runEnd++;
+
+                    if (runEnd - position > 1)
+                        result.Append(' ');
+                    else
+                        result.Append(value[position]);
+
+                    position = runEnd;
+                }
+                else
+                {
+                    result.Append(value[position]);
+                    position++;
+                }
+            }
+
+            return result.ToString();
+        }
 
         /// <summary>
         /// Clean the article title found in a tag
@@ -169,11 +491,10 @@ namespace SmartReader
             if (!string.IsNullOrEmpty(siteName) && title.IndexOfAny(titleSeparators) != -1)
             {
                 // we eliminate the text after the separator only if it is the site name
-                title = Regex.Replace(title, $"(.*) [\\|\\-\\\\/>»] {Regex.Escape(siteName)}.*", "$1",
-                    RegexOptions.IgnoreCase);
+                title = RemoveSiteNameSuffix(title, siteName!);
             }
 
-            title = RE_Normalize.Replace(title, " ");
+            title = NormalizeWhitespaceRuns(title);
 
             return title;
         }
@@ -245,25 +566,22 @@ namespace SmartReader
 
             static int wordCount(string str)
             {
-                return Regex.Split(str, @"\s+").Length;
+                return TitleWordCount(str);
             }
 
             // If there's a separator in the title, first remove the final part
-            const string titleSeparators = @"\|\-–—\\\/>»";
-            if (Regex.IsMatch(curTitle, $"\\s[{titleSeparators}]\\s"))
+            if (HasSpacedTitleSeparator(curTitle, false))
             {
-                titleHadHierarchicalSeparators = Regex.IsMatch(curTitle, @"\\s[\\\/>»]\\s");
-                
-                Match lastSeparator = Regex.Matches(origTitle, $"\\s[{titleSeparators}]\\s", RegexOptions.IgnoreCase)
-                    .Cast<Match>().LastOrDefault();                
+                titleHadHierarchicalSeparators = HasSpacedTitleSeparator(curTitle, true);
+
+                var lastSeparatorIndex = FindSpacedTitleSeparators(origTitle, false, true);
 
                 // If a separator was found, get its index and return the substring.
-                curTitle = lastSeparator != null ? origTitle.Substring(0, lastSeparator.Index) : origTitle;
-                
+                curTitle = lastSeparatorIndex >= 0 ? origTitle.Substring(0, lastSeparatorIndex) : origTitle;
+
                 // If the resulting title is too short, remove the first part instead:
                 if (wordCount(curTitle) < 3)
-                    curTitle = Regex.Replace(origTitle, $"^[{titleSeparators}]*[{titleSeparators}]", 
-                        "", RegexOptions.IgnoreCase);
+                    curTitle = RemoveLeadingTitleSeparators(origTitle);
             }
             else if (curTitle.Contains(": "))
             {
@@ -295,7 +613,7 @@ namespace SmartReader
                     curTitle = NodeUtility.GetInnerText(hOnes.GetItemByIndex(0));
             }
 
-            curTitle = RE_Normalize.Replace(curTitle.Trim(), " ");
+            curTitle = NormalizeWhitespaceRuns(curTitle.Trim());
 
             // If we now have 4 words or fewer as our title, and either no
             // 'hierarchical' separators (\, /, > or ») were found in the original
@@ -305,7 +623,7 @@ namespace SmartReader
             if (curTitleWordCount <= 4 && (
                     !titleHadHierarchicalSeparators ||
                     curTitleWordCount !=
-                    wordCount(Regex.Replace(origTitle, @"\\s[" + titleSeparators + @"]\\s", "", RegexOptions.IgnoreCase)) - 1))
+                    wordCount(RemoveSpacedTitleSeparators(origTitle)) - 1))
             {
                 curTitle = origTitle;
             }
@@ -355,15 +673,41 @@ namespace SmartReader
 
         private static bool IsSchemaOrgContext(JsonElement element)
         {
-            const string schemaDotOrgRegex = @"^https?\:\/\/schema\.org\/?$";
-
             if (element.ValueKind == JsonValueKind.String)
-                return Regex.IsMatch(element.GetString()!, schemaDotOrgRegex);
+                return IsSchemaOrgUrl(element.GetString()!);
 
             return element.ValueKind == JsonValueKind.Object
                 && element.TryGetProperty("@vocab", out JsonElement vocab)
                 && vocab.ValueKind == JsonValueKind.String
-                && Regex.IsMatch(vocab.GetString()!, schemaDotOrgRegex);
+                && IsSchemaOrgUrl(vocab.GetString()!);
+        }
+
+        private static bool IsSchemaOrgUrl(string value)
+        {
+            return value is "http://schema.org" or "http://schema.org/" or "https://schema.org" or "https://schema.org/";
+        }
+
+        private static string StripJsonLdCdataMarkers(string content)
+        {
+            var start = 0;
+            while (start < content.Length && char.IsWhiteSpace(content[start]))
+                start++;
+
+            const string cdataStart = "<![CDATA[";
+            if (start + cdataStart.Length <= content.Length
+                && string.Compare(content, start, cdataStart, 0, cdataStart.Length, StringComparison.Ordinal) == 0)
+            {
+                content = content.Substring(start + cdataStart.Length);
+            }
+
+            var end = content.Length;
+            while (end > 0 && char.IsWhiteSpace(content[end - 1]))
+                end--;
+
+            if (end >= 3 && content[end - 3] == ']' && content[end - 2] == ']' && content[end - 1] == '>')
+                content = content.Substring(0, end - 3);
+
+            return content;
         }
 
         /// <summary>
@@ -385,7 +729,7 @@ namespace SmartReader
                     try
                     {
                         // Strip CDATA markers if present
-                        var content = Regex.Replace(jsonLdElement.TextContent, @"^\s*<!\[CDATA\[|\]\]>\s*$", "");
+                        var content = StripJsonLdCdataMarkers(jsonLdElement.TextContent);
                         using JsonDocument document = JsonDocument.Parse(content);
 
                         var root = document.RootElement;
@@ -584,6 +928,126 @@ namespace SmartReader
             return language;
         }
 
+        private static readonly string[] metaPropertyPrefixes = { "dc", "dcterm", "og", "twitter", "article" };
+        private static readonly string[] metaPropertyNames = { "author", "creator", "description", "title", "published_time", "image", "site_name" };
+        private static readonly string[] metaNamePrefixes = { "dc", "dcterm", "og", "twitter", "parsely", "weibo:article", "weibo:webpage" };
+        private static readonly string[] metaNames = { "author", "creator", "pub-date", "description", "title", "image", "image-url", "site_name" };
+
+        private static string? MatchMetaProperty(string value, StringComparison comparison)
+        {
+            for (var start = 0; start < value.Length; start++)
+            {
+                foreach (var prefix in metaPropertyPrefixes)
+                {
+                    if (!MatchesAt(value, start, prefix, comparison))
+                        continue;
+
+                    var position = start + prefix.Length;
+                    while (position < value.Length && char.IsWhiteSpace(value[position]))
+                        position++;
+
+                    if (position >= value.Length || value[position] != ':')
+                        continue;
+
+                    position++;
+                    while (position < value.Length && char.IsWhiteSpace(value[position]))
+                        position++;
+
+                    foreach (var name in metaPropertyNames)
+                    {
+                        if (!MatchesAt(value, position, name, comparison))
+                            continue;
+
+                        var end = position + name.Length;
+                        if (end == value.Length || char.IsWhiteSpace(value[end]))
+                            return prefix + ":" + name;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static bool MatchesAt(string value, int index, string expected, StringComparison comparison)
+        {
+            return index + expected.Length <= value.Length
+                && string.Compare(value, index, expected, 0, expected.Length, comparison) == 0;
+        }
+
+        private static bool IsMetaName(string value)
+        {
+            var start = 0;
+            while (start < value.Length && char.IsWhiteSpace(value[start]))
+                start++;
+
+            var end = value.Length;
+            while (end > start && char.IsWhiteSpace(value[end - 1]))
+                end--;
+
+            var length = end - start;
+            if (length == 0)
+                return false;
+
+            if (length == 4 && string.Compare(value, start, "name", 0, 4, StringComparison.OrdinalIgnoreCase) == 0)
+                return true;
+
+            foreach (var name in metaNames)
+            {
+                if (length < name.Length
+                    || string.Compare(value, end - name.Length, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) != 0)
+                    continue;
+
+                var prefixEnd = end - name.Length;
+                while (prefixEnd > start && char.IsWhiteSpace(value[prefixEnd - 1]))
+                    prefixEnd--;
+
+                if (prefixEnd == start)
+                    return true;
+
+                if (value[prefixEnd - 1] is not '-' and not '.' and not ':')
+                    continue;
+
+                prefixEnd--;
+                while (prefixEnd > start && char.IsWhiteSpace(value[prefixEnd - 1]))
+                    prefixEnd--;
+
+                foreach (var prefix in metaNamePrefixes)
+                {
+                    if (prefixEnd - start == prefix.Length
+                        && string.Compare(value, start, prefix, 0, prefix.Length, StringComparison.OrdinalIgnoreCase) == 0)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string RemoveWhitespace(string value)
+        {
+            var firstWhitespace = -1;
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (char.IsWhiteSpace(value[i]))
+                {
+                    firstWhitespace = i;
+                    break;
+                }
+            }
+
+            if (firstWhitespace < 0)
+                return value;
+
+            var result = new StringBuilder(value.Length);
+            result.Append(value, 0, firstWhitespace);
+            for (var i = firstWhitespace + 1; i < value.Length; i++)
+            {
+                if (!char.IsWhiteSpace(value[i]))
+                    result.Append(value[i]);
+            }
+
+            return result.ToString();
+        }
+
         /// <summary>
         /// Attempts to get metadata for the article.
         /// </summary>
@@ -602,15 +1066,9 @@ namespace SmartReader
             // Match "description", or Twitter's "twitter:description" (Cards)
             // in name attribute.
             // name is a single value
-            const string namePattern =
-                @"^\s*((?:(dc|dcterm|og|twitter|parsely|weibo:(article|webpage))\s*[-\.:]\s*)?(author|creator|pub-date|description|title|image|image-url|site_name)|name)\s*$";
 
             // Match Facebook's Open Graph title & description properties.
             // property is a space-separated list of values
-            const string propertyPattern =
-                @"\s*(dc|dcterm|og|twitter|article)\s*:\s*(author|creator|description|title|published_time|image|site_name)(\s+|$)";
-
-            const string itemPropPattern = @"\s*datePublished\s*";
 
             // Find description tags.
             foreach (var element in metaElements)
@@ -626,7 +1084,7 @@ namespace SmartReader
                     continue;
                 }
 
-                MatchCollection? matches = null;
+                var hasCaseSensitivePropertyMatch = false;
                 string name = "";
 
                 if (elementName is "author" || elementProperty is "author" || itemProp is "author")
@@ -636,36 +1094,35 @@ namespace SmartReader
 
                 if (elementProperty is { Length: > 0 })
                 {
-                    matches = Regex.Matches(elementProperty, propertyPattern);
-                    if (matches.Count > 0)
+                    var propertyMatch = MatchMetaProperty(elementProperty, StringComparison.Ordinal);
+                    if (propertyMatch is not null)
                     {
-                        // Convert to lowercase, and remove any whitespace
-                        // so we can match below.
-                        name = Regex.Replace(matches[0].Value.ToLowerInvariant(), @"\s+", "");
+                        hasCaseSensitivePropertyMatch = true;
+                        name = propertyMatch;
 
                         // multiple authors
                         values[name] = content.Trim();
                     }
                 }
 
-                if ((matches is null || matches.Count == 0)
-                    && elementName is { Length: > 0 } &&
-                    Regex.IsMatch(elementName, namePattern, RegexOptions.IgnoreCase))
+                if (!hasCaseSensitivePropertyMatch
+                    && elementName is { Length: > 0 }
+                    && IsMetaName(elementName))
                 {
                     name = elementName;
 
                     // Convert to lowercase, remove any whitespace, and convert dots
                     // to colons so we can match below.
-                    name = Regex.Replace(Regex.Replace(name.ToLowerInvariant(), @"\s+", ""), @"\.", ":");
+                    name = RemoveWhitespace(name.ToLowerInvariant()).Replace(".", ":");
                     values[name] = content.Trim();
                 }
-                else if (elementProperty is { Length: > 0 } &&
-                         Regex.IsMatch(elementProperty, propertyPattern, RegexOptions.IgnoreCase))
+                else if (elementProperty is { Length: > 0 }
+                    && MatchMetaProperty(elementProperty, StringComparison.OrdinalIgnoreCase) is not null)
                 {
                     name = elementProperty;
                 }
-                else if (itemProp is { Length: > 0 } &&
-                         Regex.IsMatch(itemProp, itemPropPattern, RegexOptions.IgnoreCase))
+                else if (itemProp is { Length: > 0 }
+                    && itemProp.IndexOf("datePublished", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     name = itemProp;
                 }
@@ -677,7 +1134,7 @@ namespace SmartReader
                     {
                         // Convert to lowercase and remove any whitespace
                         // so we can match below.
-                        name = Regex.Replace(name.ToLowerInvariant(), @"\s", "", RegexOptions.IgnoreCase);
+                        name = RemoveWhitespace(name.ToLowerInvariant());
                         if (!values.ContainsKey(name))
                             values.Add(name, content.Trim());
                     }
@@ -867,8 +1324,7 @@ namespace SmartReader
             if (metadata.PublicationDate is null)
             {
                 // as a last resort check the URL for a date
-                Match maybeDate = Regex.Match(uri.PathAndQuery,
-                    "/(?<year>[0-9]{4})/(?<month>[0-9]{2})/((?<day>[0-9]{2})/)?");
+                Match maybeDate = RE_UrlDate.Match(uri.PathAndQuery);
 
                 if (maybeDate.Success)
                 {

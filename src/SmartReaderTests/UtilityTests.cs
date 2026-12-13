@@ -126,6 +126,28 @@ namespace SmartReaderTests
             Assert.Equal(originalDepth, GetMaxElementDepth(document.DocumentElement!));
         }
 
+        [Theory]
+        [InlineData("image.jpg 600w, image2.jpg 1200w", "https://example.com/path/image.jpg 600w, https://example.com/path/image2.jpg 1200w")]
+        [InlineData("a, b", "https://example.com/path/a, https://example.com/path/b")]
+        [InlineData("image.jpg 123, other.jpg 2x", "image.jpg https://example.com/path/123, https://example.com/path/other.jpg 2x")]
+        public void TestSrcsetLinearRewritePreservesLegacyBehavior(string input, string expected)
+        {
+            var parser = new HtmlParser();
+            var document = parser.ParseDocument($"<html><body><img srcset=\"{input}\"></body></html>");
+
+            Readability.FixRelativeUris(document.Body!, new Uri("https://example.com/path/article"), document);
+
+            Assert.Equal(expected, document.GetElementsByTagName("img")[0]!.GetAttribute("srcset"));
+        }
+
+        [Fact]
+        public void TestCleanTitleLinearRewritePreservesMultilineBehavior()
+        {
+            Assert.Equal("Article\nOther", Readability.CleanTitle("Article - Site\nOther - Site", "Site"));
+            Assert.Equal("Article", Readability.CleanTitle("Article - Site trailing noise", "Site"));
+            Assert.Equal("A double space", Readability.CleanTitle("A  double\t\tspace", "Site"));
+        }
+
         private static IHtmlDocument CreateDocumentWithDivChain(int depth)
         {
             var parser = new HtmlParser();

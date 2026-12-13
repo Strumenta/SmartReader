@@ -760,6 +760,7 @@ namespace SmartReaderTests
             var regex = (Regex)field!.GetValue(reader)!;
 
             Assert.True(regex.Options.HasFlag(RegexOptions.Compiled));
+            Assert.Equal(NodeUtility.RegexMatchTimeout, regex.MatchTimeout);
             Assert.Contains("mypositiveclass", regex.ToString());
         }
 
@@ -775,7 +776,33 @@ namespace SmartReaderTests
             var regex = (Regex)field!.GetValue(reader)!;
 
             Assert.True(regex.Options.HasFlag(RegexOptions.Compiled));
+            Assert.Equal(NodeUtility.RegexMatchTimeout, regex.MatchTimeout);
             Assert.Equal("mynegativeclass", regex.ToString());
+        }
+
+        [Fact]
+        public void TestDefaultRegularExpressionsHaveMatchTimeout()
+        {
+            var field = typeof(Reader).GetField("G_RE_Positive",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var regex = (Regex)field!.GetValue(null)!;
+
+            Assert.Equal(NodeUtility.RegexMatchTimeout, regex.MatchTimeout);
+        }
+
+        [Fact]
+        public void TestRegexMatchTimeoutIsReportedInArticleErrors()
+        {
+            var attackClass = new string('a', 32) + "b";
+            var html = $"<html><head><title>Article</title></head><body><div class=\"{attackClass}\"><p>" +
+                "This paragraph contains enough ordinary article text to be considered during candidate scoring. " +
+                "It continues with additional words so that the readability pipeline reaches class weighting.</p><p>Additional content.</p></div></body></html>";
+            var reader = new Reader("https://localhost/article", html);
+
+            reader.ReplaceRegularExpression(RegularExpressions.Positive, @"^(a+)+$");
+            var article = reader.GetArticle();
+
+            Assert.Contains(article.Errors, error => error is RegexMatchTimeoutException);
         }
 
         [Fact]
