@@ -100,7 +100,7 @@ if(article.IsReadable)
 ```
 ## Settings
 
-- `int` **MaxElemsToParse**<br>Max number of nodes supported by this parser. <br> *Default: 0 (no limit)*
+- `int` **MaxElemsToParse**<br>Max number of nodes supported by this parser. If the document exceeds this number, parsing aborts with an error article. The limit is enforced both before parsing starts and again after noscript images are unwrapped, since that step can inject new elements. Set to 0 or a negative value to disable this protection. <br> *Default: 100,000*
 - `int` **MaxTreeDepth**<br>Maximum number of elements allowed on any root-to-leaf path. Deeper elements are iteratively moved up as siblings. Set to 0 or a negative value to disable this protection.<br> *Default: 512*
 - `int` **NTopCandidates** <br>The number of top candidates to consider when analyzing how tight the competition is among candidates. <br>*Default: 5*
 - `bool` **Debug** <br>Set the Debug option. If set to true the library writes the data on Logger.<br>*Default: false*

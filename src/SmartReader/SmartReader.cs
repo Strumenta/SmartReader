@@ -158,9 +158,9 @@ namespace SmartReader
         // Start with all flags set        
         private Flags flags = Flags.StripUnlikelys | Flags.WeightClasses | Flags.CleanConditionally;
 
-        /// <summary>Max number of nodes supported by this parser</summary>
-        /// <value>Default: 0 (no limit)</value>        
-        public int MaxElemsToParse { get; set; } = 0;
+        /// <summary>Max number of nodes supported by this parser. If the document exceeds this number, parsing aborts with an error article. The limit is enforced both before parsing work starts and again after noscript images are unwrapped, since that step can inject new elements. Set to 0 or a negative value to disable this protection.</summary>
+        /// <value>Default: 100,000</value>
+        public int MaxElemsToParse { get; set; } = 100_000;
 
         /// <summary>Maximum number of elements allowed on any root-to-leaf path. Deeper elements are iteratively moved up as siblings. Set to 0 or a negative value to disable this protection.</summary>
         /// <value>Default: 512</value>
@@ -2547,6 +2547,23 @@ namespace SmartReader
         }
 
         /// <summary>
+        /// Throw if the document element count exceeds the configured limit.
+        /// Counting is cheap compared to parsing, so this is called both before
+        /// any expensive work and after operations that can inject new elements.
+        /// </summary>
+        private void EnforceMaxElemsToParse()
+        {
+            if (MaxElemsToParse > 0)
+            {
+                var numTags = doc!.GetElementsByTagName("*").Length;
+                if (numTags > MaxElemsToParse)
+                {
+                    throw new Exception("Aborting parsing document; " + numTags + " elements found");
+                }
+            }
+        }
+
+        /// <summary>
         /// Parse the article.
         /// </summary>        
         /// <returns>
@@ -2560,14 +2577,7 @@ namespace SmartReader
             NodeUtility.FlattenDeepTree(doc.DocumentElement, MaxTreeDepth, token);
 
             // Avoid parsing too large documents, as per configuration option
-            if (MaxElemsToParse > 0)
-            {
-                var numTags = doc.GetElementsByTagName("*").Length;
-                if (numTags > MaxElemsToParse)
-                {
-                    throw new Exception("Aborting parsing document; " + numTags + " elements found");
-                }
-            }
+            EnforceMaxElemsToParse();
 
             // Cancel operation, if so requested
             token.ThrowIfCancellationRequested();
@@ -2598,6 +2608,10 @@ namespace SmartReader
             // Unwrap image from noscript            
             NodeUtility.UnwrapNoscriptImages(doc);
             NodeUtility.FlattenDeepTree(doc.DocumentElement, MaxTreeDepth, token);
+
+            // Re-check the element limit: unwrapping noscript content (and custom
+            // operations) can inject large numbers of new elements after the first check
+            EnforceMaxElemsToParse();
 
             // Extract JSON-LD metadata before removing scripts
             var jsonLd = DisableJSONLD ? new Dictionary<string, string>() : Readability.GetJSONLD(this.doc);

@@ -117,7 +117,7 @@ if(article.IsReadable)
 
 The following settings on the `Reader` class can be modified.
 
-- `int` **MaxElemsToParse**<br>Max number of nodes supported by this parser. <br> *Default: 0 (no limit)*
+- `int` **MaxElemsToParse**<br>Max number of nodes supported by this parser. If the document exceeds this number, parsing aborts with an error article. The limit is enforced both before parsing starts and again after noscript images are unwrapped, since that step can inject new elements. Set to 0 or a negative value to disable this protection. <br> *Default: 100,000*
 - `int` **MaxTreeDepth**<br>Maximum number of elements allowed on any root-to-leaf path. Deeper elements are iteratively moved up as siblings. Set to 0 or a negative value to disable this protection.<br> *Default: 512*
 - `int` **NTopCandidates** <br>The number of top candidates to consider when analyzing how tight the competition is among candidates. <br>*Default: 5*
 - `bool` **Debug** <br>Set the Debug option. If set to true the library writes the data on Logger.<br>*Default: false*
@@ -204,7 +204,7 @@ There is also a delegate to create a summary of the article : `CreateSummary`. A
 
 The library could throw some exceptions, that should be caught and reported in the `Errors` property and set `Completed` to false.
 
-If you set a value for `MaxElemsToParse` larger than 0, the library will throw a standard `Exception` if the threshold is passed.
+If a document exceeds the `MaxElemsToParse` threshold (which has a non-zero default), the library will throw a standard `Exception`. Set the property to 0 or a negative value to disable this protection.
 
 If fetching an HTTP resource fails, the library will throw an `HttpRequestException`. This happens when trying to fetch the whole article. Errors while fetching an image are instead ignored: the image is simply skipped.
 

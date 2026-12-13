@@ -728,7 +728,9 @@ public static class ProbeCases
 
         try
         {
-            const int generatedDepth = 1_000;
+            // depth must stay moderate: AngleSharp itself breaks single-child chains
+            // deeper than ~510, in which case the noscript content is never inserted
+            const int generatedDepth = 200;
             var reader = new Reader(
                 "https://example.com/article",
                 AdversarialFixtures.CreateNoscriptDeepChainDocument(generatedDepth))

@@ -292,6 +292,39 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestNoscriptInjectedElementsAreCaughtByElementLimit()
+        {
+            // the parsed document has only a handful of elements before unwrapping,
+            // but the noscript fragment injects a deep chain of divs afterwards.
+            // depth must stay moderate: AngleSharp itself breaks single-child chains
+            // deeper than ~510, in which case no insertion happens at all
+            var html = AdversarialFixtures.CreateNoscriptDeepChainDocument(200);
+
+            var limited = new Reader("https://example.com/article", html)
+            {
+                MaxElemsToParse = 100
+            }.GetArticle();
+
+            Assert.False(limited.Completed);
+            Assert.Contains(limited.Errors, error => error.Message.StartsWith("Aborting parsing document;", StringComparison.Ordinal));
+
+            var unlimited = new Reader("https://example.com/article", html)
+            {
+                MaxElemsToParse = 0
+            }.GetArticle();
+
+            Assert.True(unlimited.Completed, string.Join(" | ", unlimited.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+        }
+
+        [Fact]
+        public void TestMaxElemsToParseHasGenerousSafeDefault()
+        {
+            var reader = new Reader("https://example.com/article", AdversarialFixtures.CreateArticleDocument());
+
+            Assert.Equal(100_000, reader.MaxElemsToParse);
+        }
+
+        [Fact]
         public void TestDeepDataTableAncestorFixtureCompletesWithProtectionIntact()
         {
             const int depth = 2_000;

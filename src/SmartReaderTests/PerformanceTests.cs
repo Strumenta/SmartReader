@@ -53,11 +53,14 @@ namespace SmartReaderTests
 
             var reader = new Reader("https://localhost/article");
             reader.PreCleanPage = true;
+            // the file contains ~650k elements, over the default limit:
+            // disable it to keep measuring performance on huge inputs
+            reader.MaxElemsToParse = 0;
 
             Reader.SetBaseHttpClientHandler(mockHttp);
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            Article article = reader.GetArticle();                       
-            
+            Article article = reader.GetArticle();
+
             watch.Stop();
             var elapsedMs = watch.ElapsedMilliseconds;
 
@@ -77,7 +80,10 @@ namespace SmartReaderTests
             mockHttp.When("https://localhost/article")
                 .Respond("text/html", cleanedHtml);
 
-            var reader = new Reader("https://localhost/article");            
+            var reader = new Reader("https://localhost/article");
+            // the file contains ~650k elements, over the default limit:
+            // disable it so the test exercises cancellation rather than the limit
+            reader.MaxElemsToParse = 0;
 
             Reader.SetBaseHttpClientHandler(mockHttp);
             var watch = System.Diagnostics.Stopwatch.StartNew();
