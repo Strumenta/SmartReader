@@ -10,6 +10,76 @@ namespace SmartReaderTests
 {
     public class UtilityTests
     {
+        private static string InnerTextOf(string markup)
+        {
+            var parser = new AngleSharp.Html.Parser.HtmlParser(new AngleSharp.Html.Parser.HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><body>{markup}</body></html>");
+            return SmartReader.NodeUtility.GetInnerText(doc.Body!);
+        }
+
+        [Fact]
+        public void TestGetInnerTextCollapsesUnicodeWhitespaceRuns()
+        {
+            // upstream /\s{2,}/g is Unicode-aware: runs of NBSP, em-space and mixed
+            // whitespace collapse to a single regular space
+            Assert.Equal("word word", InnerTextOf("<p>word&nbsp;&nbsp;&nbsp;word</p>"));
+            Assert.Equal("word word", InnerTextOf("<p>word  word</p>"));
+            Assert.Equal("word word", InnerTextOf("<p>word  word</p>"));
+            Assert.Equal("word word", InnerTextOf("<p>word   word</p>"));
+        }
+
+        [Fact]
+        public void TestGetInnerTextPreservesSingleWhitespace()
+        {
+            // parity nuance: upstream replaces only runs of 2+, so a lone whitespace
+            // character - even a non-ASCII one - is preserved as-is
+            Assert.Equal("word word", InnerTextOf("<p>word&nbsp;word</p>"));
+        }
+
+        [Fact]
+        public void TestUnicodeWhitespaceCrossingContentThreshold()
+        {
+            // end-to-end: the sibling inclusion rule accepts P siblings longer than
+            // 80 chars of normalized inner text. This paragraph measures 81 chars
+            // when NBSP runs stay uncollapsed (the old behavior) but 77 collapsed,
+            // so it must not be appended after normalization.
+            var filler = new string('x', 38);
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(System.Linq.Enumerable.Repeat(longParagraph, 13));
+            var siblingPara = $"<p>{filler}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{filler}</p>";
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + $"<div>{candidate}</div>"
+                + siblingPara
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.DoesNotContain(filler, article.TextContent);
+        }
+
+        [Fact]
+        public void TestUnicodeWhitespaceControlStillAppendedWhenGenuinelyLong()
+        {
+            // control: same construction but genuinely 82 chars after collapsing,
+            // so the sibling is appended either way
+            var filler = new string('x', 40);
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(System.Linq.Enumerable.Repeat(longParagraph, 13));
+            var siblingPara = $"<p>{filler}&nbsp;&nbsp;{filler}</p>";
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + $"<div>{candidate}</div>"
+                + siblingPara
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains(filler, article.TextContent);
+        }
+
         [Fact]
         public void TestImageExtensionCaseSensitivityIsPinned()
         {

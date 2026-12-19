@@ -18,6 +18,10 @@ namespace SmartReader
         internal static readonly TimeSpan RegexMatchTimeout = TimeSpan.FromSeconds(2);
 
         private static readonly Regex RE_HasContent = new Regex(@"\S$", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexMatchTimeout);
+        // upstream normalize regex is /\s{2,}/g: Unicode-aware, so runs of NBSP,
+        // em-space and mixed whitespace collapse to a single regular space, while
+        // a lone whitespace character is preserved as-is
+        private static readonly Regex RE_WhitespaceRuns = new Regex(@"\s{2,}", RegexOptions.Compiled, RegexMatchTimeout);
         private static readonly Regex RE_HashUrl    = new Regex(@"^#.+", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexMatchTimeout);
 
         private static readonly string[] divToPElems = { "BLOCKQUOTE", "DL", "DIV", "IMG", "OL", "P", "PRE", "TABLE", "UL" };
@@ -576,7 +580,7 @@ namespace SmartReader
             var textContent = node.TextContent.Trim();
 
             return (normalizeSpaces)
-                ? AngleSharp.Text.StringExtensions.Collapse(textContent)
+                ? RE_WhitespaceRuns.Replace(textContent, " ")
                 : textContent;
         }
 
