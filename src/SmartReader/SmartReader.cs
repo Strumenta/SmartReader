@@ -957,6 +957,11 @@ namespace SmartReader
         {
             NodeUtility.ForEachElement(elem.GetElementsByTagName("br"), br =>
             {
+                // the iteration snapshot may hold <br>s that a previous chain
+                // replacement already detached; those need no processing
+                if (br.Parent is null)
+                    return;
+
                 var next = br.NextSibling;
 
                 // Whether 2 or more <br> elements have been found and replaced with a
@@ -1175,7 +1180,8 @@ namespace SmartReader
 
             string? rel = null;
             string? itemprop = null;
-            int bylineLength = node.TextContent.Trim().Length;
+            string nodeText = node.TextContent.Trim();
+            int bylineLength = nodeText.Length;
 
             if (node is IElement && node.GetAttribute("rel") is { Length: > 0 } relValue)
             {
@@ -1191,7 +1197,7 @@ namespace SmartReader
             {
                 if (rel is "author")
                 {
-                    author = node.TextContent.Trim();
+                    author = nodeText;
                 }
                 else
                 {
@@ -1221,8 +1227,8 @@ namespace SmartReader
 
                 if (itemPropNameNode != null && itemPropNameNode.TextContent.Trim().Length > 0)
                     articleByline = itemPropNameNode.TextContent.Trim();
-                else if (node != null && node.TextContent.Trim().Length > 0)
-                    articleByline = node.TextContent.Trim();
+                else if (nodeText.Length > 0)
+                    articleByline = nodeText;
                 
                 if (articleByline != null)
                 {
@@ -1255,7 +1261,8 @@ namespace SmartReader
             // We can't grab an article if we don't have a page!
             if (page is null)
             {
-                LoggerDelegate("No body found in document. Abort.");
+                if (Debug || Logging == ReportLevel.Info)
+                    LoggerDelegate("No body found in document. Abort.");
                 return null;
             }
             else
@@ -1358,7 +1365,8 @@ namespace SmartReader
                     // Remove nodes with unlikely roles
                     if (unlikelyRoles.Contains(node.GetAttribute("role")))
                     {
-                        LoggerDelegate($"Removing content with role {node.GetAttribute("role")} -  {matchString}");
+                        if (Debug || Logging == ReportLevel.Info)
+                            LoggerDelegate($"Removing content with role {node.GetAttribute("role")} -  {matchString}");
                         node = NodeUtility.RemoveAndGetNext(node);
                         continue;
                     }
@@ -2073,20 +2081,40 @@ namespace SmartReader
                     continue;
                 }
 
-                var caption = table.GetElementsByTagName("caption")?.ElementAtOrDefault(0);
-                if (caption != null && caption.ChildNodes.Length > 0)
+                // collect every tag needed for classification in one subtree walk,
+                // instead of scanning the subtree once per tag name
+                var hasCaptionWithChildren = false;
+                var hasDataTableDescendant = false;
+                var hasNestedTable = false;
+
+                var nodes = new Stack<INode>(table.ChildNodes);
+                while (nodes.Count > 0)
+                {
+                    var node = nodes.Pop();
+                    if (node is not IElement element)
+                        continue;
+
+                    if (!hasCaptionWithChildren
+                        && string.Equals(element.TagName, "CAPTION", StringComparison.OrdinalIgnoreCase)
+                        && element.ChildNodes.Length > 0)
+                        hasCaptionWithChildren = true;
+                    else if (!hasDataTableDescendant && dataTableDescendantTagNames.Contains(element.TagName, StringComparer.OrdinalIgnoreCase))
+                        hasDataTableDescendant = true;
+                    else if (!hasNestedTable && string.Equals(element.TagName, "TABLE", StringComparison.OrdinalIgnoreCase))
+                        hasNestedTable = true;
+
+                    foreach (var child in element.ChildNodes)
+                        nodes.Push(child);
+                }
+
+                if (hasCaptionWithChildren)
                 {
                     nodeStates.SetDataTable(table, true);
                     continue;
                 }
 
                 // If the table has a descendant with a COL, COLGROUP, TFOOT, THEAD, or TH tag, consider a data table:
-                bool descendantExists(string tag)
-                {
-                    return table.GetElementsByTagName(tag).Length > 0;
-                }
-
-                if (dataTableDescendantTagNames.Any(descendantExists))
+                if (hasDataTableDescendant)
                 {
                     if (Debug || Logging == ReportLevel.Info)
                         LoggerDelegate("Data table because found data-y descendant");
@@ -2095,7 +2123,7 @@ namespace SmartReader
                 }
 
                 // Nested tables indicate a layout table:
-                if (table.GetElementsByTagName("table").ElementAtOrDefault(0) != null)
+                if (hasNestedTable)
                 {
                     nodeStates.SetDataTable(table, false);
                     continue;
@@ -2222,9 +2250,9 @@ namespace SmartReader
         /// <summary>
         /// <para>Calculate text density.</para>
         /// </summary>
-        private double GetTextDensity(IElement e, string[] tags, CancellationToken token)
+        private double GetTextDensity(IElement e, string[] tags, CancellationToken token, int? textLengthOverride = null)
         {
-            var textLength = NodeUtility.GetInnerText(e, true).Length;
+            var textLength = textLengthOverride ?? NodeUtility.GetInnerText(e, true).Length;
             if (textLength is 0)
             {
                 return 0;
@@ -2258,20 +2286,6 @@ namespace SmartReader
             NodeUtility.RemoveNodes(e.GetElementsByTagName(tag), node =>
             {
                 var isList = tag is "ul" or "ol";
-                if (!isList)
-                {
-                    var listLength = 0;
-                    var listNodes = NodeUtility.GetAllNodesWithTag(node, s_ul_ol);
-
-                    foreach (var list in listNodes)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        listLength += NodeUtility.GetInnerText(list).Length;
-                    }
-
-                    if (NodeUtility.GetInnerText(node).Length > 0)
-                        isList = listLength / NodeUtility.GetInnerText(node).Length > 0.9;
-                }
 
                 // First check if this node IS data table, in which case don't remove it.
                 if (tag is "table" && nodeStates.IsDataTable(node))
@@ -2296,6 +2310,27 @@ namespace SmartReader
                     return false;
                 }
 
+                // compute the node text once per pass: it feeds the list check, the
+                // comma count, the ad/loading word regexes, the content length and
+                // the link density, all of which used to recompute it
+                var innerText = NodeUtility.GetInnerText(node);
+                var contentLength = innerText.Length;
+
+                if (!isList)
+                {
+                    var listLength = 0;
+                    var listNodes = NodeUtility.GetAllNodesWithTag(node, s_ul_ol);
+
+                    foreach (var list in listNodes)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        listLength += NodeUtility.GetInnerText(list).Length;
+                    }
+
+                    if (contentLength > 0)
+                        isList = listLength / (double)contentLength > 0.9;
+                }
+
                 int weight = GetClassWeight(node);
 
                 if (Debug || Logging == ReportLevel.Info)
@@ -2308,7 +2343,7 @@ namespace SmartReader
                     return true;
                 }
 
-                if (NodeUtility.GetCharCount(node, ',') < 10)
+                if (NodeUtility.GetCharCount(node, ',', innerText) < 10)
                 {
                     // Readability.js algorithm
                     var p = 0d;                         // var p = node.getElementsByTagName("p").length;
@@ -2348,7 +2383,7 @@ namespace SmartReader
                     // non-paragraph elements is more than paragraphs or other
                     // ominous signs, remove the element.
 
-                    double headingDensity = GetTextDensity(node, s_h1_h2_h3_h4_h5_h6, token);
+                    double headingDensity = GetTextDensity(node, s_h1_h2_h3_h4_h5_h6, token, contentLength);
 
                     var embedCount = 0;
 
@@ -2374,67 +2409,75 @@ namespace SmartReader
                         embedCount++;
                     }
 
-                    var innerText = NodeUtility.GetInnerText(node);
-
                     // toss any node whose inner text contains nothing but suspicious words
                     if (G_AdWords.IsMatch(innerText) || G_LoadingWords.IsMatch(innerText))
                     {
                         return true;
                     }
-                    
-                    double linkDensity = NodeUtility.GetLinkDensity(node);
-                    var contentLength = NodeUtility.GetInnerText(node).Length;
+
+                    double linkDensity = NodeUtility.GetLinkDensity(node, innerText);
                     var textishTags = NodeUtility.TextishTags;
-                    var textDensity = GetTextDensity(node, textishTags, token);
+                    var textDensity = GetTextDensity(node, textishTags, token, contentLength);
                     var isFigureChild = HasAncestorTag(node, "figure");
 
                     Func<bool> shouldRemoveNode = () => {
-                        List<string> errs = new List<string>();
+                        // the reasons are only needed when logging: evaluate the
+                        // conditions without allocating the interpolated strings
+                        var failed = false;
+                        List<string>? errs = (Debug || Logging == ReportLevel.Info) ? new List<string>() : null;
 
                         if (!isFigureChild && img > 1 && p / img < 0.5)
                         {
-                            errs.Add($"Bad p to img ratio (img={img}, p={p})");
+                            failed = true;
+                            errs?.Add($"Bad p to img ratio (img={img}, p={p})");
                         }
 
                         if (!isList && li > p)
                         {
-                            errs.Add($"Too many li's outside of a list. (li={li} > p={p})");
+                            failed = true;
+                            errs?.Add($"Too many li's outside of a list. (li={li} > p={p})");
                         }
 
                         if (input > Math.Floor(p / 3))
                         {
-                            errs.Add($"Too many inputs per p. (input={input}, p={p})");
+                            failed = true;
+                            errs?.Add($"Too many inputs per p. (input={input}, p={p})");
                         }
 
                         if (!isList && !isFigureChild && headingDensity < 0.9f && contentLength < 25 && (img.CompareTo(0) == 0 || img > 2) && linkDensity > 0)
                         {
-                            errs.Add($"Suspiciously short. (headingDensity={headingDensity}, img={img}, linkDensity={linkDensity})");
+                            failed = true;
+                            errs?.Add($"Suspiciously short. (headingDensity={headingDensity}, img={img}, linkDensity={linkDensity})");
                         }
 
                         if (!isList && weight < 25 && linkDensity > (0.2 + LinkDensityModifier))
                         {
-                            errs.Add($"Low weight and a little linky. (linkDensity={linkDensity})");
+                            failed = true;
+                            errs?.Add($"Low weight and a little linky. (linkDensity={linkDensity})");
                         }
 
                         if (weight >= 25 && linkDensity > (0.5 + LinkDensityModifier))
                         {
-                            errs.Add($"High weight and mostly links. (linkDensity={linkDensity})");
+                            failed = true;
+                            errs?.Add($"High weight and mostly links. (linkDensity={linkDensity})");
                         }
 
                         if ((embedCount == 1 && contentLength < 75) || embedCount > 1)
                         {
-                            errs.Add($"Suspicious embed. (embedCount={embedCount}, contentLength={contentLength})");
+                            failed = true;
+                            errs?.Add($"Suspicious embed. (embedCount={embedCount}, contentLength={contentLength})");
                         }
 
                         if (img.CompareTo(0) == 0 && textDensity.CompareTo(0) == 0)
                         {
-                            errs.Add($"No useful content. (img={img}, textDensity={textDensity})");
+                            failed = true;
+                            errs?.Add($"No useful content. (img={img}, textDensity={textDensity})");
                         }
 
-                        if (errs.Count > 0)
+                        if (failed)
                         {
-                            if (Debug || Logging == ReportLevel.Info)
-                                LoggerDelegate($"Checks failed: {errs}");
+                            if (errs is not null)
+                                LoggerDelegate($"Checks failed: {string.Join(", ", errs)}");
                             return true;
                         }
 
@@ -2636,7 +2679,8 @@ namespace SmartReader
             // we stop only if it's not readable and we are not debugging
             if (isReadable == false)
             {
-                LoggerDelegate("<h2>Warning: article probably not readable</h2>");
+                if (Debug || Logging == ReportLevel.Info)
+                    LoggerDelegate("<h2>Warning: article probably not readable</h2>");
 
                 if (ContinueIfNotReadable == false)
                     return new Article(uri, articleTitle, false);

@@ -146,11 +146,17 @@ namespace SmartReader
         /// <param name="filterFn">The filter that dictates which nodes to remove</param>
         internal static void RemoveNodes(IHtmlCollection<IElement> elementList, Func<IElement, bool>? filterFn = null, CancellationToken cancellationToken = default)
         {
-            for (var i = elementList.Length - 1; i >= 0; i--)
+            // Snapshot the live collection: removing a node also detaches (and thus
+            // removes from the collection) its whole subtree, which makes index-based
+            // iteration of the live collection fragile. Detached snapshot nodes are
+            // skipped by the parent check, so removal outcomes are unchanged.
+            var nodes = elementList.ToArray();
+
+            for (var i = nodes.Length - 1; i >= 0; i--)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var node = elementList.GetItemByIndex(i);
+                var node = nodes[i];
                 var parentNode = node.Parent;
                 if (parentNode != null)
                 {
@@ -406,7 +412,7 @@ namespace SmartReader
                     }
                 }
 
-                img.Parent!.RemoveChild(img);
+                img.Parent?.RemoveChild(img);
             });
 
             // Next find noscript and try to extract its image
@@ -460,7 +466,7 @@ namespace SmartReader
                         }
                     }
 
-                    noscript.Parent!.ReplaceChild(tmp.FirstElementChild!, prevElement);
+                    noscript.Parent?.ReplaceChild(tmp.FirstElementChild!, prevElement);
                 }
             });
         }
@@ -579,16 +585,16 @@ namespace SmartReader
         /// <param name="el">Element to operate on</param>
         /// <param name="s">The string to check</param>
         /// <returns>int</returns>
-        internal static int GetCharCount(IElement el, char s = ',')
+        internal static int GetCharCount(IElement el, char s = ',', string? text = null)
         {
-            var text = GetInnerText(el).AsSpan();
+            var textSpan = (text ?? GetInnerText(el)).AsSpan();
 
             int count = 0;
             int index;
 
-            while ((index = text.IndexOf(s)) > -1)
+            while ((index = textSpan.IndexOf(s)) > -1)
             {
-                text = text.Slice(index + 1);
+                textSpan = textSpan.Slice(index + 1);
 
                 count++;
             }
@@ -635,9 +641,9 @@ namespace SmartReader
         /// <para>This is the amount of text that is inside a link divided by the totaltextinthenode.</para>
         /// </summary>
         /// <param name="element">Element to operate on</param>        
-        internal static double GetLinkDensity(IElement element)
+        internal static double GetLinkDensity(IElement element, string? text = null)
         {
-            var textLength = GetInnerText(element).Length;
+            var textLength = (text ?? GetInnerText(element)).Length;
             if (textLength == 0)
                 return 0;
 
@@ -657,7 +663,7 @@ namespace SmartReader
         internal static IElement? RemoveAndGetNext(IElement element)
         {
             var nextNode = GetNextNode(element, true);
-            element.Parent!.RemoveChild(element);
+            element.Parent?.RemoveChild(element);
             return nextNode;
         }
 
