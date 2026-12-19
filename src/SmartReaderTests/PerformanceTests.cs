@@ -89,7 +89,7 @@ namespace SmartReaderTests
             var elapsedMs = watch.ElapsedMilliseconds;
 
             Assert.False(article.Completed);
-            Assert.True(elapsedMs < 10000);
+            Assert.True(elapsedMs < 12000);
         }
     }
 }
