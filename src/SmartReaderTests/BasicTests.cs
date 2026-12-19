@@ -1217,6 +1217,43 @@ namespace SmartReaderTests
             Assert.DoesNotContain(new string('y', 150), article.TextContent);
         }
 
+        private static int ClassWeightOf(string attribute, string value)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><body><div {attribute}=\"{value}\">x</div></body></html>");
+            var node = doc.QuerySelector("div")!;
+
+            var reader = new Reader("https://localhost/");
+            var method = typeof(Reader).GetMethod("GetClassWeight",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+            return (int)method.Invoke(reader, new object[] { node })!;
+        }
+
+        [Theory]
+        // the exact whitespace-delimited token is penalized, upstream bug 1230050
+        [InlineData("hid", -25)]
+        [InlineData("foo hid", -25)]
+        [InlineData("hid foo", -25)]
+        [InlineData("foo hid bar", -25)]
+        // tokens merely containing "hid" as a substring are not penalized upstream
+        [InlineData("hide", 0)]
+        [InlineData("u-xs-hide", 0)]
+        [InlineData("hideOnMobile", 0)]
+        [InlineData("sa-hide", 0)]
+        [InlineData("readonly-hide", 0)]
+        public void TestHidClassWeightMatchesExactTokenOnly(string className, int expected)
+        {
+            Assert.Equal(expected, ClassWeightOf("class", className));
+        }
+
+        [Fact]
+        public void TestHideIdIsNotPenalized()
+        {
+            Assert.Equal(0, ClassWeightOf("id", "hide"));
+            Assert.Equal(-25, ClassWeightOf("id", "hid"));
+        }
+
         [Fact]
         public void TestNegativeScoredSiblingIsNotAppended()
         {
