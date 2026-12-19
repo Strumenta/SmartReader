@@ -170,6 +170,10 @@ namespace SmartReader
         /// <value>Default: true</value>
         public bool StripInvisibleCharacters { get; set; } = true;
 
+        /// <summary>Maximum size of the input that will be parsed, measured in characters for text input and in bytes for stream or URI input. Inputs larger than this abort with an error article before any parsing work. Set to 0 or a negative value to disable this protection.</summary>
+        /// <value>Default: 20,000,000</value>
+        public long MaxInputChars { get; set; } = 20_000_000;
+
         /// <summary>The number of top candidates to consider when analysing how tight the competition is among candidates</summary>
         /// <value>Default: 5</value>
         public int NTopCandidates { get; set; } = 5;
@@ -699,6 +703,14 @@ namespace SmartReader
             return new MemoryStream(utf8);
         }
 
+        private void EnforceMaxInputChars(long inputLength)
+        {
+            if (MaxInputChars > 0 && inputLength > MaxInputChars)
+            {
+                throw new Exception("Aborting parsing document; input length " + inputLength + " exceeds MaxInputChars " + MaxInputChars);
+            }
+        }
+
         private async Task EnsureDocumentAsync(CancellationToken token)
         {
             if (doc is not null)
@@ -707,6 +719,8 @@ namespace SmartReader
             if (inputSource == InputSource.Text)
             {
                 var input = textInput;
+                if (input is not null)
+                    EnforceMaxInputChars(input.Length);
                 doc = ParseDocument(input!);
                 textInput = null;
                 return;
@@ -715,6 +729,7 @@ namespace SmartReader
             if (inputSource == InputSource.Stream)
             {
                 var input = streamInput!;
+                EnforceMaxInputChars(input.Length);
                 input.Position = 0;
                 doc = await ParseDocumentAsync(input, token);
                 input.Dispose();
@@ -726,6 +741,7 @@ namespace SmartReader
             if (!uri.Equals(finalUri))
                 effectiveUri = finalUri;
 
+            EnforceMaxInputChars(stream.Length);
             doc = await ParseDocumentAsync(ApplyForcedEncoding(stream), token);
         }
 
@@ -737,6 +753,8 @@ namespace SmartReader
             if (inputSource == InputSource.Text)
             {
                 var input = textInput;
+                if (input is not null)
+                    EnforceMaxInputChars(input.Length);
                 doc = ParseDocument(input!);
                 textInput = null;
                 return;
@@ -745,6 +763,7 @@ namespace SmartReader
             if (inputSource == InputSource.Stream)
             {
                 var input = streamInput!;
+                EnforceMaxInputChars(input.Length);
                 input.Position = 0;
                 doc = ParseDocument(input);
                 input.Dispose();
@@ -756,6 +775,7 @@ namespace SmartReader
             if (!uri.Equals(finalUri))
                 effectiveUri = finalUri;
 
+            EnforceMaxInputChars(stream.Length);
             doc = ParseDocument(ApplyForcedEncoding(stream));
         }
 

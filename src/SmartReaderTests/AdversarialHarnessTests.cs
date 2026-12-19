@@ -327,6 +327,56 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestMaxInputCharsHasGenerousSafeDefault()
+        {
+            var reader = new Reader("https://example.com/article", AdversarialFixtures.CreateArticleDocument());
+
+            Assert.Equal(20_000_000, reader.MaxInputChars);
+        }
+
+        [Fact]
+        public void TestTextInputExceedingMaxInputCharsAbortsBeforeParsing()
+        {
+            var html = AdversarialFixtures.CreateArticleDocument();
+            var reader = new Reader("https://example.com/article", html);
+            reader.MaxInputChars = html.Length - 1;
+            var article = reader.GetArticle();
+
+            Assert.False(article.Completed);
+            Assert.Contains(article.Errors, error => error.Message.Contains("exceeds MaxInputChars", StringComparison.Ordinal));
+
+            var unlimitedReader = new Reader("https://example.com/article", html);
+            unlimitedReader.MaxInputChars = html.Length;
+            var unlimitedArticle = unlimitedReader.GetArticle();
+
+            Assert.True(unlimitedArticle.Completed, string.Join(" | ", unlimitedArticle.Errors.Select(error => error.Message)));
+        }
+
+        [Fact]
+        public void TestStreamInputExceedingMaxInputCharsAbortsBeforeParsing()
+        {
+            var html = AdversarialFixtures.CreateArticleDocument();
+            var bytes = System.Text.Encoding.UTF8.GetBytes(html);
+            var reader = new Reader("https://example.com/article", new MemoryStream(bytes));
+            reader.MaxInputChars = bytes.Length - 1;
+            var article = reader.GetArticle();
+
+            Assert.False(article.Completed);
+            Assert.Contains(article.Errors, error => error.Message.Contains("exceeds MaxInputChars", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void TestMaxInputCharsCanBeDisabled()
+        {
+            var html = AdversarialFixtures.CreateArticleDocument();
+            var reader = new Reader("https://example.com/article", html);
+            reader.MaxInputChars = 0;
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.Message)));
+        }
+
+        [Fact]
         public async Task TestPhrasingDepthProbeCompletesOutOfProcessOnSmallStack()
         {
             var result = await RunHarnessAsync("depth-probe", "phrasing", "2000", (256 * 1024).ToString());
