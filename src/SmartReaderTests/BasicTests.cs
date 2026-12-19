@@ -724,6 +724,42 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestAddToReadabilityScoreAccumulatesNegativeScores()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument("<html><body><div></div></body></html>");
+            var node = doc.Body.FirstElementChild;
+            node.SetAttribute("readability-score", "-25");
+
+            var reader = new Reader("https://localhost/article");
+            var method = typeof(Reader).GetMethod("AddToReadabilityScore",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            method!.Invoke(reader, new object[] { node, 8d });
+
+            Assert.Equal("-17", node.GetAttribute("readability-score"));
+        }
+
+        [Fact]
+        public void TestNegativeScoredSiblingIsNotAppended()
+        {
+            static string Paragraph(string tag) =>
+                $"<p>{tag} Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>";
+
+            var promo = Paragraph("PROMO1") + Paragraph("PROMO2");
+            var main = string.Concat(Enumerable.Range(1, 5).Select(i => Paragraph($"MAIN{i}")));
+            var html = "<html><head><title>A plain test article title here</title></head><body>" +
+                       $"<section class=\"promo\">{promo}</section>" +
+                       $"<div>{main}</div>" +
+                       "</body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("MAIN1", article.TextContent);
+            Assert.DoesNotContain("PROMO1", article.TextContent);
+        }
+
+        [Fact]
         public void TestAddOptionToRegularExpressionKeepsCompiled()
         {
             var reader = new Reader("https://localhost/article");

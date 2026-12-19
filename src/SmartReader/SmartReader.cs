@@ -927,16 +927,7 @@ namespace SmartReader
 
         private void AddToReadabilityScore(IElement node, double score)
         {
-            double current;
-
-            if ((current = GetReadabilityScore(node)) > 0d)
-            {
-                node.SetAttribute("readability-score", (current + score).ToString(CultureInfo.InvariantCulture.NumberFormat));
-            }
-            else
-            {
-                SetReadabilityScore(node, score);
-            }
+            SetReadabilityScore(node, GetReadabilityScore(node) + score);
         }
 
         private void SetReadabilityScore(IElement node, double score)
@@ -1307,7 +1298,7 @@ namespace SmartReader
                             string.IsNullOrEmpty(ancestorEl.ParentElement?.TagName))
                             return;
 
-                        if (GetReadabilityScore(ancestorEl).CompareTo(0.0) == 0)
+                        if (!ancestorEl.HasAttribute("readability-score"))
                         {
                             InitializeNode(ancestorEl);
                             candidates.Add(ancestorEl);
@@ -1419,7 +1410,7 @@ namespace SmartReader
                         }
                     }
 
-                    if (GetReadabilityScore(topCandidate!).CompareTo(0.0) == 0)
+                    if (!topCandidate!.HasAttribute("readability-score"))
                     {
                         InitializeNode(topCandidate);
                     }
@@ -1438,7 +1429,7 @@ namespace SmartReader
                     var scoreThreshold = lastScore / 3;
                     while (parentOfTopCandidate.TagName is not "BODY")
                     {
-                        if (GetReadabilityScore(parentOfTopCandidate).CompareTo(0.0) == 0)
+                        if (!parentOfTopCandidate.HasAttribute("readability-score"))
                         {
                             parentOfTopCandidate = parentOfTopCandidate.ParentElement!;
                             continue;
@@ -1467,7 +1458,7 @@ namespace SmartReader
                         parentOfTopCandidate = topCandidate.ParentElement!;
                     }
 
-                    if (GetReadabilityScore(topCandidate).CompareTo(0.0) == 0)
+                    if (!topCandidate.HasAttribute("readability-score"))
                     {
                         InitializeNode(topCandidate);
                     }
