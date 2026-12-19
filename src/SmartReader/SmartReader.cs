@@ -166,6 +166,10 @@ namespace SmartReader
         /// <value>Default: 512</value>
         public int MaxTreeDepth { get; set; } = 512;
 
+        /// <summary>Strip invisible characters used for content smuggling or text spoofing (bidi controls, Unicode tag characters, zero-width space, word joiner, U+FEFF) from the text outputs of the article, i.e. <c>TextContent</c> and the metadata properties. The HTML <c>Content</c> is never altered. ZWJ/ZWNJ and soft hyphens are always kept, because they are required by Persian/Indic scripts and emoji.</summary>
+        /// <value>Default: true</value>
+        public bool StripInvisibleCharacters { get; set; } = true;
+
         /// <summary>The number of top candidates to consider when analysing how tight the competition is among candidates</summary>
         /// <value>Default: 5</value>
         public int NTopCandidates { get; set; } = 5;

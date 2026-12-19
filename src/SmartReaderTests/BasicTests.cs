@@ -805,6 +805,106 @@ namespace SmartReaderTests
             Assert.Contains(article.Errors, error => error is RegexMatchTimeoutException);
         }
 
+        private static string CreateInvisibleCharactersArticle(string paragraphText, string title = "Article")
+        {
+            var paragraph = $"<p>{paragraphText}</p>";
+            return $"<html><head><title>{title}</title></head><body><article>" +
+                string.Concat(Enumerable.Repeat(paragraph, 6)) +
+                "</article></body></html>";
+        }
+
+        // zero-width characters are ignorable in culture-aware comparisons,
+        // so presence/absence assertions must use ordinal comparison
+        private static void AssertContainsOrdinal(string expected, string actual)
+        {
+            Assert.True(actual.Contains(expected, StringComparison.Ordinal),
+                $"expected to find U+{(int)expected[0]:X4} but did not");
+        }
+
+        private static void AssertDoesNotContainOrdinal(string unexpected, string actual)
+        {
+            Assert.False(actual.Contains(unexpected, StringComparison.Ordinal),
+                $"expected U+{(int)unexpected[0]:X4} to be absent but it was present");
+        }
+
+        [Fact]
+        public void TestInvisibleCharactersAreStrippedFromTextContent()
+        {
+            var text = "Ordinary article text with enough words to participate in readability scoring, plus commas, and more words. ";
+            var smuggled = text + "\u200B\u2060\uFEFF\u202E\u2069";
+            var article = Reader.ParseArticle("https://localhost/article", text: CreateInvisibleCharactersArticle(smuggled));
+
+            Assert.True(article.Completed);
+            AssertDoesNotContainOrdinal("\u200B", article.TextContent);
+            AssertDoesNotContainOrdinal("\u2060", article.TextContent);
+            AssertDoesNotContainOrdinal("\uFEFF", article.TextContent);
+            AssertDoesNotContainOrdinal("\u202E", article.TextContent);
+            AssertDoesNotContainOrdinal("\u2069", article.TextContent);
+            // the HTML content is not altered
+            AssertContainsOrdinal("\u200B", article.Content);
+        }
+
+        [Fact]
+        public void TestUnicodeTagCharactersAreStrippedFromTextContent()
+        {
+            // U+E0001 and U+E0061-U+E007A spell out hidden ASCII when abused for smuggling
+            var smuggled = "Ordinary article text with enough words to participate in scoring. "
+                + "\U000E0001\U000E0068\U000E0069"
+                + " More ordinary words follow here, with commas, so scoring proceeds normally.";
+            var article = Reader.ParseArticle("https://localhost/article", text: CreateInvisibleCharactersArticle(smuggled));
+
+            Assert.True(article.Completed);
+            AssertDoesNotContainOrdinal("\U000E0001", article.TextContent);
+            AssertDoesNotContainOrdinal("\U000E0068", article.TextContent);
+            AssertContainsOrdinal("More ordinary words", article.TextContent);
+        }
+
+        [Fact]
+        public void TestJoinersAndSoftHyphenArePreserved()
+        {
+            var text = "Persian text uses ZWNJ and ZWJ: می\u200Cخواهم and دون\u200Dده, plus a soft\u00ADhyphen here. ";
+            var article = Reader.ParseArticle("https://localhost/article", text: CreateInvisibleCharactersArticle(text));
+
+            Assert.True(article.Completed);
+            AssertContainsOrdinal("\u200C", article.TextContent);
+            AssertContainsOrdinal("\u200D", article.TextContent);
+            AssertContainsOrdinal("\u00AD", article.TextContent);
+        }
+
+        [Fact]
+        public void TestInvisibleCharactersAreStrippedFromMetadata()
+        {
+            var text = "Ordinary article text with enough words to participate in readability scoring. ";
+            var html = CreateInvisibleCharactersArticle(text, title: "Title\u202Ewith override\u202C");
+            var article = Reader.ParseArticle("https://localhost/article", text: html);
+
+            Assert.True(article.Completed);
+            AssertDoesNotContainOrdinal("\u202E", article.Title);
+            AssertDoesNotContainOrdinal("\u202C", article.Title);
+        }
+
+        [Fact]
+        public void TestStripInvisibleCharactersCanBeDisabled()
+        {
+            var text = "Ordinary article text with enough words to participate in readability scoring. ";
+            var smuggled = text + "\u200B\u202E";
+            var reader = new Reader("https://localhost/article", CreateInvisibleCharactersArticle(smuggled));
+            reader.StripInvisibleCharacters = false;
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed);
+            AssertContainsOrdinal("\u200B", article.TextContent);
+            AssertContainsOrdinal("\u202E", article.TextContent);
+        }
+
+        [Fact]
+        public void TestStripInvisibleCharactersDefaultsToTrue()
+        {
+            var reader = new Reader("https://localhost/article");
+
+            Assert.True(reader.StripInvisibleCharacters);
+        }
+
         [Fact]
         public void TestPlaintextConversion()
         {

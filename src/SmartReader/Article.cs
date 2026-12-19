@@ -96,7 +96,7 @@ namespace SmartReader
             {
                 if (_element is null) return string.Empty;
 
-                return _textContent ??= Converter(_element);
+                return _textContent ??= NormalizeOutputText(Converter(_element)) ?? string.Empty;
             }
         }
 
@@ -117,24 +117,35 @@ namespace SmartReader
         /// <value>Default: the IdentifyLanguage method</value>
         public static Func<string, string?, string?> CreateSummary { get; set; } = CreateSummaryUsingMetadata;
 
+        private readonly bool _stripInvisibleCharacters = true;
+
         internal Article(Uri uri, string title, string? byline, string? dir, string? language, string? author, IElement element, Metadata metadata, bool readable, Reader reader)
         {
             _element = element;
             _reader = reader;
+            _stripInvisibleCharacters = reader.StripInvisibleCharacters;
 
             Uri = uri;
-            Title = title;
-            Byline = string.IsNullOrWhiteSpace(byline) ? metadata.Author : byline;
+            Title = NormalizeOutputText(title)!;
+            Byline = NormalizeOutputText(string.IsNullOrWhiteSpace(byline) ? metadata.Author : byline);
             Dir = dir;
             Content = Serializer(element);
-            Excerpt = CreateSummary(TextContent, metadata.Excerpt);
+            Excerpt = NormalizeOutputText(CreateSummary(TextContent, metadata.Excerpt));
             Language = LanguageIdentification(TextContent, string.IsNullOrWhiteSpace(metadata.Language) ? language : metadata.Language);
             AlternativeLanguageUris = metadata.AlternativeLanguageUris;
             PublicationDate = metadata.PublicationDate;
-            Author = string.IsNullOrWhiteSpace(metadata.Author) ? author : metadata.Author;
-            SiteName = metadata.SiteName;
+            Author = NormalizeOutputText(string.IsNullOrWhiteSpace(metadata.Author) ? author : metadata.Author);
+            SiteName = NormalizeOutputText(metadata.SiteName);
             IsReadable = readable;
             FeaturedImage = metadata.FeaturedImage;
+        }
+
+        private string? NormalizeOutputText(string? text)
+        {
+            if (text is null || !_stripInvisibleCharacters)
+                return text;
+
+            return TextUtility.StripInvisibleCharacters(text);
         }
 
         /// <summary>
@@ -144,7 +155,7 @@ namespace SmartReader
         {
             IsReadable = readable;
             Uri = uri;
-            Title = title;
+            Title = NormalizeOutputText(title)!;
             Content = "";
         }
 
@@ -155,7 +166,7 @@ namespace SmartReader
         {
             IsReadable = false;
             Uri = uri;
-            Title = title;
+            Title = NormalizeOutputText(title)!;
             Content = "";
             Errors.Add(exception);
         }
