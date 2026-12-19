@@ -437,6 +437,53 @@ namespace SmartReaderTests
                     new Dictionary<string, string>()).PublicationDate);
         }
 
+        [Theory]
+        [InlineData("https://localhost/2020/13/story.html")]
+        [InlineData("https://localhost/2020/00/story.html")]
+        [InlineData("https://localhost/2020/13/05/story.html")]
+        [InlineData("https://localhost/0000/05/story.html")]
+        public void TestGetMetadataDateUrlIgnoresInvalidYearAndMonth(string uri)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body></body>
+               </html>");
+
+            var metadata = Readability.GetArticleMetadata(doc, new Uri(uri), "", new Dictionary<string, string>());
+
+            Assert.Null(metadata.PublicationDate);
+        }
+
+        [Fact]
+        public void TestGetMetadataDateUrlZeroDayDefaultsToFirstDay()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body></body>
+               </html>");
+
+            var metadata = Readability.GetArticleMetadata(doc, new Uri("https://localhost/2020/05/00/story.html"), "",
+                new Dictionary<string, string>());
+
+            Assert.Equal(new DateTime(2020, 5, 1), metadata.PublicationDate);
+        }
+
+        [Fact]
+        public void TestInvalidUrlDateDoesNotLoseArticle()
+        {
+            const string paragraph = "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>";
+            var html = $"<html><head><title>A plain test article title here</title></head><body><div>{string.Concat(Enumerable.Repeat(paragraph, 3))}</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/2020/13/story.html", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.True(article.IsReadable);
+            Assert.Null(article.PublicationDate);
+            Assert.Contains("Lorem ipsum", article.TextContent);
+        }
+
         [Fact]
         public async Task TestConvertImagesAsDataURI()
         {

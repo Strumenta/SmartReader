@@ -841,16 +841,19 @@ namespace SmartReader
                     int month = int.Parse(maybeDate.Groups["month"].Value, CultureInfo.InvariantCulture);
                     int year = int.Parse(maybeDate.Groups["year"].Value, CultureInfo.InvariantCulture);
 
-                    // the number that we think represents a day can also represents some other things
-                    int numberForDay = 1;
-                    if (!string.IsNullOrEmpty(maybeDate.Groups["day"].Value))
+                    if (year >= 1 && month is >= 1 and <= 12)
                     {
-                        numberForDay = int.Parse(maybeDate.Groups["day"].Value, CultureInfo.InvariantCulture);
-                        if (DateTime.DaysInMonth(year, month) < numberForDay)
-                            numberForDay = 1;
-                    }
+                        // the number that we think represents a day can also represents some other things
+                        int numberForDay = 1;
+                        if (!string.IsNullOrEmpty(maybeDate.Groups["day"].Value))
+                        {
+                            numberForDay = int.Parse(maybeDate.Groups["day"].Value, CultureInfo.InvariantCulture);
+                            if (numberForDay < 1 || numberForDay > DateTime.DaysInMonth(year, month))
+                                numberForDay = 1;
+                        }
 
-                    metadata.PublicationDate = new DateTime(year, month, numberForDay);
+                        metadata.PublicationDate = new DateTime(year, month, numberForDay);
+                    }
                 }
             }
 
