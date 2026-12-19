@@ -64,5 +64,6 @@ docfx --serve
 - [Clay Lenhart](https://github.com/xclayl)
 - [yandrapragada](https://github.com/yandrapragada)
 - [Olivier Duhart](https://github.com/b3b00)
+- [Mathew Newman](https://github.com/Thenewmanator15)
 
 Thanks to all the people involved.
