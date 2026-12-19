@@ -1,7 +1,5 @@
 ﻿using System;
 
-using AngleSharp.Io;
-
 namespace SmartReader
 {
     /// <summary>
@@ -24,15 +22,11 @@ namespace SmartReader
         /// <summary>
         /// Convert an image in a data URI string
         /// </summary>
-        /// <param name="path">The path is used just to determine the mime type</param>
+        /// <param name="mimeType">The mime type of the image, taken from the response that provided it</param>
         /// <param name="bytes">The actual binary content of the image</param>
-        internal static string ConvertImageToDataUri(string path, byte[] bytes)
+        internal static string ConvertImageToDataUri(string mimeType, byte[] bytes)
         {
-            int dotIndex = path.LastIndexOf('.');
-            string extension = dotIndex > 0 ? path.Substring(dotIndex) : string.Empty;
-            string mime = MimeTypeNames.FromExtension(extension);
-
-            return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+            return $"data:{mimeType};base64,{Convert.ToBase64String(bytes)}";
         }
     }
 }

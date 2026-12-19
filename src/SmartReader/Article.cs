@@ -71,10 +71,12 @@ namespace SmartReader
 
         /// <summary>The function that will serialize the HTML content of the article</summary>
         /// <value>Default: return InnerHTML property</value>
+        /// <remarks>This is process-global state shared by every article. In multi-tenant or long-running processes, restore the previous value when you are done (e.g. with try/finally).</remarks>
         public static Func<IElement, string> Serializer { get; set; } = new Func<IElement, string>(el => el.InnerHtml);
 
         /// <summary>The function that will extract the text from the HTML content</summary>
         /// <value>Default: the ConvertToPlaintext method</value>
+        /// <remarks>This is process-global state shared by every article. In multi-tenant or long-running processes, restore the previous value when you are done (e.g. with try/finally).</remarks>
         public static Func<IElement, string> Converter { get; set; } = ConvertToPlaintext;
 
         private readonly IElement? _element = null;
@@ -174,6 +176,13 @@ namespace SmartReader
         /// <summary>
         /// Finds images contained in the article.
         /// </summary>
+        /// <remarks>
+        /// Security note: this method performs network requests to URLs chosen by the author
+        /// of the page, even when the article was parsed from text rather than fetched by the
+        /// library itself. Do not call it on untrusted documents if requests to arbitrary
+        /// (possibly internal) addresses are a concern, and consider setting
+        /// <c>Reader.MaxImagesToProbe</c> to bound the number of requests.
+        /// </remarks>
         /// <param name="minSize">The minium size in bytes to be considered a image.</param>
         /// <param name="cancellationToken">a token to govern the cancellation of the operation.</param>
         /// <returns>
@@ -189,6 +198,7 @@ namespace SmartReader
             }
 
             var images = new List<Image>();
+            int probed = 0;
 
             foreach (var img in imgs)
             {
@@ -201,10 +211,15 @@ namespace SmartReader
                     if (!Uri.TryCreate(Uri.ToAbsoluteURI(src), UriKind.Absolute, out var imageUri))
                         continue;
 
+                    var maxToProbe = _reader?.MaxImagesToProbe ?? 0;
+                    if (maxToProbe > 0 && probed >= maxToProbe)
+                        break;
+
                     long size = 0;
 
                     try
                     {
+                        probed++;
                         size = await _reader!.GetImageSizeAsync(imageUri, cancellationToken);
                     }
                     catch (OperationCanceledException) { throw; }
@@ -286,19 +301,46 @@ namespace SmartReader
             return dataChars > 0 && padding <= 2 && (dataChars + padding) % 4 == 0;
         }
 
+        private static readonly HashSet<string> AllowedImageMimeTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/bmp",
+            "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml", "image/tiff"
+        };
+
         /// <summary>
         /// Convert images contained in the article to their data URI scheme representation
         /// </summary>
+        /// <remarks>
+        /// Security note: this method performs network requests to URLs chosen by the author
+        /// of the page, even when the article was parsed from text rather than fetched by the
+        /// library itself. Do not call it on untrusted documents if requests to arbitrary
+        /// (possibly internal) addresses are a concern.
+        /// </remarks>
         /// <param name="minSize">The minium size in bytes to be considered a image. Smaller images are removed</param>
         /// <returns>
         /// An empty Task object
         /// </returns>
         public async Task ConvertImagesToDataUriAsync(long minSize = 75000)
         {
+            await ConvertImagesToDataUriAsync(minSize, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Convert images contained in the article to their data URI scheme representation
+        /// </summary>
+        /// <param name="minSize">The minium size in bytes to be considered a image. Smaller images are removed</param>
+        /// <param name="cancellationToken">a token to govern the cancellation of the operation.</param>
+        /// <returns>
+        /// An empty Task object
+        /// </returns>
+        public async Task ConvertImagesToDataUriAsync(long minSize, CancellationToken cancellationToken)
+        {
             if (_element is null) return;
 
             foreach (var img in _element.GetElementsByTagName("img"))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 if (img.GetAttribute("src") is { Length: > 0 } src)
                 {
                     // ignore base64 images as they are already .... base64 images
@@ -313,18 +355,24 @@ namespace SmartReader
                     try
                     {
                         // download image
-                        byte[] bytes = await _reader!.GetImageBytesAsync(imageUri).ConfigureAwait(false);
+                        var (bytes, contentType) = await _reader!.GetImageBytesAsync(imageUri, cancellationToken).ConfigureAwait(false);
+
+                        // only convert responses that are actually images, deriving the data URI
+                        // mime type from the response instead of the URL extension
+                        if (contentType is null || !AllowedImageMimeTypes.Contains(contentType))
+                            continue;
 
                         if (bytes.LongLength > minSize)
                         {
                             // convert it to data uri scheme and replace the original source
-                            img.SetAttribute("src", Image.ConvertImageToDataUri(imageUri.AbsolutePath, bytes));
+                            img.SetAttribute("src", Image.ConvertImageToDataUri(contentType, bytes));
                         }
                         else
                         {
                             img.Remove();
                         }
                     }
+                    catch (OperationCanceledException) { throw; }
                     catch { }
                 }
             }

@@ -400,6 +400,29 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public async Task TestCookiesDoNotRoundTripAcrossReaderInstances()
+        {
+            var result = await RunHarnessAsync("case", "network-cookie-roundtrip");
+
+            Assert.Equal(0, result.ExitCode);
+            var outcome = DeserializeOutcome(result.StandardOutput);
+            Assert.Equal("completed", outcome.Status);
+            Assert.False(GetBooleanDetail(outcome, "cookieRoundTrippedAcrossReaderInstancesAndPorts"));
+        }
+
+        [Fact]
+        public async Task TestNonImageResponseIsNotConvertedToDataUri()
+        {
+            var result = await RunHarnessAsync("case", "network-non-image-conversion");
+
+            Assert.Equal(0, result.ExitCode);
+            var outcome = DeserializeOutcome(result.StandardOutput);
+            Assert.Equal("completed", outcome.Status);
+            Assert.False(GetBooleanDetail(outcome, "convertedToDataUri"));
+            Assert.False(GetBooleanDetail(outcome, "inlinedNonImageBytes"));
+        }
+
+        [Fact]
         public void TestCustomEndOperationDeepTreeIsFlattened()
         {
             var reader = new Reader("https://example.com/article", AdversarialFixtures.CreateArticleDocument());

@@ -25,7 +25,10 @@ namespace SmartReader
     /// </remarks>
     public class Reader : IDisposable
     {
-        private static Lazy<HttpMessageHandler> _httpClientHandler = new Lazy<HttpMessageHandler>(() => new HttpClientHandler());
+        // cookies are disabled in the default handler: the cookie container is process-global
+        // state shared by every Reader instance, so cookies set by one page would otherwise be
+        // sent to unrelated pages (and unrelated tenants) fetched later
+        private static Lazy<HttpMessageHandler> _httpClientHandler = new Lazy<HttpMessageHandler>(() => new HttpClientHandler { UseCookies = false });
         private string? _userAgent = "SmartReader Library";
 
         static Reader()
@@ -173,6 +176,14 @@ namespace SmartReader
         /// <summary>Maximum size of the input that will be parsed, measured in characters for text input and in bytes for stream or URI input. Inputs larger than this abort with an error article before any parsing work. Set to 0 or a negative value to disable this protection.</summary>
         /// <value>Default: 20,000,000</value>
         public long MaxInputChars { get; set; } = 20_000_000;
+
+        /// <summary>Maximum number of images whose size is probed with a network request by <c>GetImagesAsync</c>. Since every probe is a request to a server chosen by the page author, a cap bounds the total network fan-out of processing one article. Set to 0 or a negative value for no limit.</summary>
+        /// <value>Default: 0 (no limit)</value>
+        public int MaxImagesToProbe { get; set; } = 0;
+
+        /// <summary>Maximum number of bytes downloaded for a single image when converting images to data URIs. Images larger than this are not converted. Set to 0 or a negative value to disable this protection.</summary>
+        /// <value>Default: 20,000,000</value>
+        public long MaxImageBytes { get; set; } = 20_000_000;
 
         /// <summary>The number of top candidates to consider when analysing how tight the competition is among candidates</summary>
         /// <value>Default: 5</value>
@@ -2767,20 +2778,44 @@ namespace SmartReader
             return size;
         }
 
-        internal async Task<byte[]> GetImageBytesAsync(Uri resource)
+        internal async Task<(byte[] Bytes, string? ContentType)> GetImageBytesAsync(Uri resource, CancellationToken cancellationToken = default)
         {
             using var httpClient = new HttpClient(_httpClientHandler.Value, false);
 
             TrySetUserAgent(httpClient);
 
-            using var response = await httpClient.GetAsync(resource).ConfigureAwait(false);
+            using var response = await httpClient.GetAsync(resource, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
                 throw new HttpRequestException($"Cannot GET resource {resource}. StatusCode: {response.StatusCode}");
             }
 
-            return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            var contentType = response.Content.Headers.ContentType?.MediaType;
+
+            // stream the body so that downloads larger than MaxImageBytes can be
+            // aborted instead of being buffered whole in memory
+            using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            var bytes = await ReadStreamWithLimitAsync(source, MaxImageBytes, cancellationToken).ConfigureAwait(false);
+
+            return (bytes, contentType);
+        }
+
+        private static async Task<byte[]> ReadStreamWithLimitAsync(Stream source, long limit, CancellationToken token)
+        {
+            var memory = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+
+            while ((read = await source.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(false)) > 0)
+            {
+                memory.Write(buffer, 0, read);
+
+                if (limit > 0 && memory.Length > limit)
+                    throw new Exception($"Downloaded content exceeds the limit of {limit} bytes");
+            }
+
+            return memory.ToArray();
         }
 
         private static Regex CreateRegexWithTimeout(string pattern)
@@ -2873,6 +2908,13 @@ namespace SmartReader
 
         /// <summary>Allow to set a custom HttpClient</summary>
         /// <param name="clientHandler">The new HttpClientHandler for all web requests made by this library</param>
+        /// <remarks>
+        /// This is process-global state shared by every <c>Reader</c> instance, present and future.
+        /// In multi-tenant or long-running processes, prefer passing content directly instead of
+        /// relying on per-instance isolation, and restore the previous handler when you are done
+        /// (e.g. with try/finally). Note that there is no getter for the current handler, so code
+        /// that needs restoration should set its own baseline first.
+        /// </remarks>
         public static void SetBaseHttpClientHandler(HttpMessageHandler clientHandler)
         {
             _httpClientHandler = new Lazy<HttpMessageHandler>(() => clientHandler);

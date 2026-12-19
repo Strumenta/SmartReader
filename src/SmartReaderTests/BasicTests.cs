@@ -666,6 +666,112 @@ namespace SmartReaderTests
             Assert.Contains("src=\"data:image/png;base64,not-valid-base64!!!\"", article.Content);
         }
 
+        private static Article CreateArticleWithImages(Reader reader, params string[] imageSources)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var images = string.Join("", imageSources.Select(src => $"<p>An image <img src=\"{src}\"></img>.</p>"));
+            var doc = parser.ParseDocument($"<html><head></head><body><p>This is a paragraph with some text.</p>{images}</body></html>");
+
+            return new Article(new Uri("https://localhost/article"), "Great article", "by Ulysses", "", "en",
+                "Nobody", doc.Body, new Metadata(), true, reader);
+        }
+
+        [Fact]
+        public async Task TestMaxImagesToProbeCapsNetworkFanOut()
+        {
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When(HttpMethod.Head, "https://localhost/*")
+                .Respond("image/jpeg", File.OpenRead(Path.Combine("..", "..", "..", "test-images", "big_image.jpg")));
+
+            var reader = new Reader("https://localhost/article");
+            reader.MaxImagesToProbe = 1;
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = CreateArticleWithImages(reader,
+                "https://localhost/one.jpg", "https://localhost/two.jpg", "https://localhost/three.jpg");
+
+            var images = await article.GetImagesAsync(minSize: 0);
+
+            Assert.Single(images);
+            Assert.Equal("https://localhost/one.jpg", images[0].Source!.ToString());
+
+            var unlimitedReader = new Reader("https://localhost/article");
+            var unlimitedArticle = CreateArticleWithImages(unlimitedReader,
+                "https://localhost/one.jpg", "https://localhost/two.jpg", "https://localhost/three.jpg");
+            var allImages = await unlimitedArticle.GetImagesAsync(minSize: 0);
+
+            Assert.Equal(3, allImages.Count);
+        }
+
+        [Fact]
+        public async Task TestConvertImagesRequiresImageContentType()
+        {
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/not-really-an-image.jpg")
+                .Respond("text/html", File.OpenRead(Path.Combine("..", "..", "..", "test-images", "big_image.jpg")));
+
+            var reader = new Reader("https://localhost/article");
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = CreateArticleWithImages(reader, "https://localhost/not-really-an-image.jpg");
+
+            await article.ConvertImagesToDataUriAsync(minSize: 0);
+
+            // the response is not an image, so no conversion happens
+            Assert.Contains("src=\"https://localhost/not-really-an-image.jpg\"", article.Content);
+            Assert.DoesNotContain("data:text/html", article.Content, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task TestConvertImagesMimeTypeComesFromResponse()
+        {
+            // jpeg content served from a URL whose extension suggests png
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/misleading.png")
+                .Respond("image/jpeg", File.OpenRead(Path.Combine("..", "..", "..", "test-images", "big_image.jpg")));
+
+            var reader = new Reader("https://localhost/article");
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = CreateArticleWithImages(reader, "https://localhost/misleading.png");
+
+            await article.ConvertImagesToDataUriAsync(minSize: 0);
+
+            Assert.Contains("src=\"data:image/jpeg", article.Content);
+        }
+
+        [Fact]
+        public async Task TestConvertImagesAbortsPastMaxImageBytes()
+        {
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/big_image.jpg")
+                .Respond("image/jpeg", File.OpenRead(Path.Combine("..", "..", "..", "test-images", "big_image.jpg")));
+
+            var reader = new Reader("https://localhost/article");
+            reader.MaxImageBytes = 1024;
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = CreateArticleWithImages(reader, "https://localhost/big_image.jpg");
+
+            await article.ConvertImagesToDataUriAsync(minSize: 0);
+
+            // the download is aborted past the cap, so no conversion happens
+            Assert.Contains("src=\"https://localhost/big_image.jpg\"", article.Content);
+        }
+
+        [Fact]
+        public async Task TestConvertImagesHonorsCancellationToken()
+        {
+            var reader = new Reader("https://localhost/article");
+            var article = CreateArticleWithImages(reader, "https://localhost/big_image.jpg");
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => article.ConvertImagesToDataUriAsync(minSize: 0, cts.Token));
+        }
+
         [Fact]
         public void TestTimeToReadRoundsToNearestMinute()
         {
