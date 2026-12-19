@@ -44,6 +44,8 @@ namespace SmartReaderTests
                 "smartreader-depth-noscript-1m",
                 "smartreader-depth-dom-div-256k",
                 "smartreader-depth-dom-div-1m",
+                "smartreader-depth-phrasing-256k",
+                "smartreader-depth-phrasing-1m",
                 "anglesharp-parse-256k",
                 "anglesharp-inner-html-256k",
                 "anglesharp-text-content-256k",
@@ -322,6 +324,57 @@ namespace SmartReaderTests
             var reader = new Reader("https://example.com/article", AdversarialFixtures.CreateArticleDocument());
 
             Assert.Equal(100_000, reader.MaxElemsToParse);
+        }
+
+        [Fact]
+        public async Task TestPhrasingDepthProbeCompletesOutOfProcessOnSmallStack()
+        {
+            var result = await RunHarnessAsync("depth-probe", "phrasing", "2000", (256 * 1024).ToString());
+
+            Assert.Equal(0, result.ExitCode);
+            var outcome = DeserializeOutcome(result.StandardOutput);
+            Assert.Equal("completed", outcome.Status);
+            Assert.True(GetBooleanDetail(outcome, "articleCompleted"));
+            Assert.Equal(0, GetInt32Detail(outcome, "errorCount"));
+        }
+
+        [Fact]
+        public void TestDeepPhrasingDocumentParsesSuccessfully()
+        {
+            var article = Reader.ParseArticle(
+                "https://example.com/article",
+                text: AdversarialFixtures.CreateDeepPhrasingDocument(1_000));
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.Contains("phrasing leaf text", article.TextContent, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TestCustomEndOperationDeepTreeIsFlattened()
+        {
+            var reader = new Reader("https://example.com/article", AdversarialFixtures.CreateArticleDocument());
+            reader.AddCustomOperationEnd(element =>
+            {
+                var owner = element.Owner!;
+                var chainRoot = owner.CreateElement("div");
+                var current = chainRoot;
+                for (var i = 0; i < 2_000; i++)
+                {
+                    var next = owner.CreateElement("div");
+                    current.AppendChild(next);
+                    current = next;
+                }
+
+                while (element.FirstChild is not null)
+                    current.AppendChild(element.FirstChild);
+                element.AppendChild(chainRoot);
+            });
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.GetType().FullName + ": " + error.Message)));
+            Assert.NotNull(article.Element);
+            Assert.True(GetMaxElementDepth(article.Element!) < 512 + 10,
+                $"expected flattened output, depth was {GetMaxElementDepth(article.Element!)}");
         }
 
         [Fact]

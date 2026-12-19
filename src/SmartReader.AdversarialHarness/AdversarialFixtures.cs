@@ -41,6 +41,24 @@ public static class AdversarialFixtures
                 + "<noscript>" + nestedImage + "</noscript></section>");
     }
 
+    public static string CreateDeepPhrasingDocument(int depth = 2_000, string tag = "del")
+    {
+        // nested phrasing elements (A/DEL/INS) exercise the recursive IsPhrasingContent
+        // check when the pipeline decides whether containing divs should become paragraphs.
+        // depth beyond ~511 is flattened by the HTML parser itself, which is exactly the
+        // worst case the depth guard has to make safe on small stacks.
+        var chain = new StringBuilder(depth * (tag.Length * 2 + 5) + 64);
+        for (var i = 0; i < depth; i++)
+            chain.Append('<').Append(tag).Append('>');
+        chain.Append("phrasing leaf text");
+        for (var i = 0; i < depth; i++)
+            chain.Append("</").Append(tag).Append('>');
+
+        return CreateArticleDocument(
+            title: "phrasing depth probe",
+            body: "<div>" + chain + "</div>");
+    }
+
     public static string CreateArticleDocument(
         string title = "Adversarial baseline article",
         string head = "",

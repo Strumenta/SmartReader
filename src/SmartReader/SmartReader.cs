@@ -2646,6 +2646,11 @@ namespace SmartReader
             foreach (var operation in CustomOperationsEnd)
                 operation(articleContent);
 
+            // custom operations can re-deepen the tree beyond the depth that
+            // recursive operations (e.g. text conversion) can safely walk,
+            // so enforce the depth limit again afterwards
+            NodeUtility.FlattenDeepTree(articleContent, MaxTreeDepth, token);
+
             if (Debug || Logging == ReportLevel.Info)
                 LoggerDelegate("<h2>Post Process result:</h2>" + articleContent.InnerHtml);
 

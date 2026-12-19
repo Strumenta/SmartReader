@@ -37,7 +37,9 @@ public static class ProbeCases
             ("div", AdversarialFixtures.IisLikeStackSize, "256k"),
             ("div", AdversarialFixtures.DefaultThreadStackSize, "1m"),
             ("noscript", AdversarialFixtures.IisLikeStackSize, "256k"),
-            ("noscript", AdversarialFixtures.DefaultThreadStackSize, "1m")
+            ("noscript", AdversarialFixtures.DefaultThreadStackSize, "1m"),
+            ("phrasing", AdversarialFixtures.IisLikeStackSize, "256k"),
+            ("phrasing", AdversarialFixtures.DefaultThreadStackSize, "1m")
         })
         {
             cases.Add(new ProbeCaseDefinition(
@@ -362,9 +364,12 @@ public static class ProbeCases
     public static ProbeOutcome RunDepthProbe(string kind, int depth, int stackSize)
     {
         var name = $"smartreader-depth-{kind}-{GetStackSizeName(stackSize)}";
-        var html = string.Equals(kind, "noscript", StringComparison.OrdinalIgnoreCase)
-            ? AdversarialFixtures.CreateNoscriptDeepChainDocument(depth)
-            : AdversarialFixtures.CreateDeepNestingDocument(depth);
+        var html = kind.ToLowerInvariant() switch
+        {
+            "noscript" => AdversarialFixtures.CreateNoscriptDeepChainDocument(depth),
+            "phrasing" => AdversarialFixtures.CreateDeepPhrasingDocument(depth),
+            _ => AdversarialFixtures.CreateDeepNestingDocument(depth)
+        };
         var parsedInputMaxDepth = GetMaxElementDepth(CreateParser().ParseDocument(html).DocumentElement!);
         int? nestedMarkupParsedMaxDepth = string.Equals(kind, "noscript", StringComparison.OrdinalIgnoreCase)
             ? GetMaxElementDepth(CreateParser().ParseDocument(AdversarialFixtures.CreateNestedMarkup(depth, "<img src=\"real.jpg\">")).DocumentElement!)
