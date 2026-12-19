@@ -17,6 +17,56 @@ namespace SmartReaderTests
             return SmartReader.NodeUtility.GetInnerText(doc.Body!);
         }
 
+        [Theory]
+        // upstream splits class attributes on /\s+/, so a preserved class survives
+        // even when tab- or newline-separated from its neighbors
+        [InlineData("page\thello", "page")]
+        [InlineData("page\nhello", "page")]
+        [InlineData("hello\tpage\tworld", "page")]
+        [InlineData("page hello", "page")]
+        public void TestCleanClassesSplitsOnAllWhitespace(string classAttr, string expected)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><body><div class=\"{classAttr}\">x</div></body></html>");
+            var node = doc.QuerySelector("div")!;
+
+            Readability.CleanClasses(node, new[] { "page" });
+
+            Assert.Equal(expected, node.GetAttribute("class"));
+        }
+
+        [Theory]
+        // SmartReader-specific extension: the prep loop removes paragraphs whose
+        // only content is whitespace, including non-breaking spaces - the parser
+        // decodes entities, so the DOM never contains the literal "&nbsp;" text.
+        // numeric entities bypass the raw-html preprocessing (which only matches
+        // the literal "&nbsp;") and decode to U+00A0 in the DOM
+        [InlineData("<p>&#160;</p>")]
+        [InlineData("<p>&#xA0;</p>")]
+        [InlineData("<p> &#160;</p>")]
+        public void TestWhitespaceOnlyParagraphsAreRemoved(string emptyParagraph)
+        {
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 8));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + emptyParagraph
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var contentDoc = parser.ParseDocument($"<html><body>{article.Content}</body></html>");
+            var whitespaceOnly = contentDoc.QuerySelectorAll("p")
+                .Where(p => p.TextContent.Trim().Length == 0)
+                .ToList();
+
+            Assert.Empty(whitespaceOnly);
+        }
+
         [Fact]
         public void TestGetInnerTextCollapsesUnicodeWhitespaceRuns()
         {

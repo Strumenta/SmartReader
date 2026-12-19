@@ -1416,8 +1416,10 @@ namespace SmartReader
                             {
                                 string rawText = (child as IText)?.Text ?? "";
 
-                                // Check if the trimmed text is empty or contains only non-breaking space
-                                if (string.IsNullOrEmpty(rawText) || rawText.Equals("&nbsp;", StringComparison.OrdinalIgnoreCase))
+                                // Check if the trimmed text is empty or contains only whitespace;
+                                // the parser decodes entities, so a non-breaking space reaches
+                                // the DOM as U+00A0, never as the literal "&nbsp;" text
+                                if (string.IsNullOrWhiteSpace(rawText))
                                 {
                                     node = NodeUtility.RemoveAndGetNext(node);
                                     continue;                                                                

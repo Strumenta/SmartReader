@@ -34,8 +34,6 @@ namespace SmartReader
             "LiveBlogPosting", "DiscussionForumPosting", "TechArticle", "APIReference"
         });
 
-        private static readonly char[] s_space = { ' ' };
-
         private static readonly string[] s_img_picture_figure_video_audio_source =
             { "img", "picture", "figure", "video", "audio", "source" };
 
@@ -52,7 +50,7 @@ namespace SmartReader
             if (node.GetAttribute("class") is { Length: > 0 } @class)
             {
                 className = string.Join(" ",
-                    @class.Split(s_space, StringSplitOptions.RemoveEmptyEntries)
+                    @class.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
                         .Where(x => classesToPreserve.Contains(x)));
             }
 

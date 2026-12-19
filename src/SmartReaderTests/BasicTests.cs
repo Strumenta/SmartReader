@@ -1096,7 +1096,7 @@ namespace SmartReaderTests
             Assert.Contains("MAIN1", article.TextContent);
         }
 
-        private static string? ExtractedImgAttribute(string content, string attribute)
+        private static string ExtractedImgAttribute(string content, string attribute)
         {
             var parser = new HtmlParser(new HtmlParserOptions());
             var doc = parser.ParseDocument(content);
