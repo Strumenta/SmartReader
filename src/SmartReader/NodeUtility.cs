@@ -221,12 +221,13 @@ namespace SmartReader
 
         internal static bool LooksLikeLazyImageSrcset(string value)
         {
+            // upstream matches these extensions case-sensitively
             for (var i = 0; i < value.Length; i++)
             {
-                if (!IsImageExtensionAt(value, i, true))
+                if (!IsImageExtensionAt(value, i, false))
                     continue;
 
-                var position = i + ImageExtensionLengthAt(value, i, value.Length, true);
+                var position = i + ImageExtensionLengthAt(value, i, value.Length, false);
                 if (position >= value.Length || !char.IsWhiteSpace(value[position]))
                     continue;
 
@@ -261,7 +262,7 @@ namespace SmartReader
 
             for (var i = start + 1; i < end; i++)
             {
-                if (IsImageExtensionAt(value, i, end, true))
+                if (IsImageExtensionAt(value, i, end, false))
                     return true;
             }
 

@@ -2196,7 +2196,7 @@ namespace SmartReader
                             continue;
                         }
 
-                        if (NodeUtility.ContainsImageExtension(attr.Value))
+                        if (NodeUtility.ContainsImageExtension(attr.Value, ignoreCase: true))
                         {
                             srcCouldBeRemoved = true;
                             break;
@@ -2216,10 +2216,15 @@ namespace SmartReader
                     }
                 }
 
+                // re-read src: the placeholder removal above may have deleted it
+                src = elem.GetAttribute("src");
                 string? srcset = elem.GetAttribute("srcset");
 
-                if ((!String.IsNullOrEmpty(src) || !String.IsNullOrEmpty(srcset))
-                && (elem.ClassName is { Length: > 0 } className && className.IndexOf("lazy", StringComparison.OrdinalIgnoreCase) == -1))
+                // an element with a usable src/srcset whose class does not mention lazy
+                // loading is left untouched; srcset="null" is a placeholder some sites
+                // emit rather than a usable source, so it does not count as usable
+                if ((!string.IsNullOrEmpty(src) || (!string.IsNullOrEmpty(srcset) && srcset != "null"))
+                && (elem.ClassName ?? "").IndexOf("lazy", StringComparison.OrdinalIgnoreCase) == -1)
                 {
                     return;
                 }

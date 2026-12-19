@@ -1096,6 +1096,81 @@ namespace SmartReaderTests
             Assert.Contains("MAIN1", article.TextContent);
         }
 
+        private static string? ExtractedImgAttribute(string content, string attribute)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(content);
+            return doc.GetElementsByTagName("img").FirstOrDefault()?.GetAttribute(attribute);
+        }
+
+        private static string LazyImageArticleHtml(string imgMarkup)
+        {
+            const string paragraph = "<p>MAIN Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>";
+            return "<html><head><title>A plain test article title here</title></head><body><div>"
+                + string.Concat(Enumerable.Repeat(paragraph, 4))
+                + imgMarkup
+                + "</div></body></html>";
+        }
+
+        [Fact]
+        public void TestLazyImageRealSrcPreservedWithoutClass()
+        {
+            var html = LazyImageArticleHtml("<img src=\"https://example.org/real.jpg\" data-src=\"https://example.org/lazy.jpg\">");
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Equal("https://example.org/real.jpg", ExtractedImgAttribute(article.Content, "src"));
+        }
+
+        [Fact]
+        public void TestLazyImageRealSrcPreservedWithEmptyClass()
+        {
+            var html = LazyImageArticleHtml("<img src=\"https://example.org/real.jpg\" data-src=\"https://example.org/lazy.jpg\" class=\"\">");
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Equal("https://example.org/real.jpg", ExtractedImgAttribute(article.Content, "src"));
+        }
+
+        [Fact]
+        public void TestLazyImageDataSrcCopiedWithLazyClass()
+        {
+            var html = LazyImageArticleHtml("<img src=\"https://example.org/real.jpg\" data-src=\"https://example.org/lazy.jpg\" class=\"lazy\">");
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Equal("https://example.org/lazy.jpg", ExtractedImgAttribute(article.Content, "src"));
+        }
+
+        [Fact]
+        public void TestLazyImageNullSrcsetDoesNotPreventCopying()
+        {
+            // srcset="null" is a placeholder some sites emit, not a usable source:
+            // it must not trigger the early return that skips lazy-copying
+            var html = LazyImageArticleHtml("<img srcset=\"null\" class=\"photo\" data-srcset=\"https://example.org/lazy.jpg 1x\">");
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Equal("https://example.org/lazy.jpg 1x", ExtractedImgAttribute(article.Content, "srcset"));
+        }
+
+        [Fact]
+        public void TestLazyImageCopySelectionIsCaseSensitive()
+        {
+            // upstream parity: the copy-selection patterns are case-sensitive, so an
+            // uppercase extension in a data attribute is not treated as a lazy image
+            var html = LazyImageArticleHtml("<img data-src=\"https://example.org/lazy.JPG\">");
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Null(ExtractedImgAttribute(article.Content, "src"));
+        }
+
         [Fact]
         public void TestNegativeScoredSiblingIsNotAppended()
         {

@@ -11,6 +11,18 @@ namespace SmartReaderTests
     public class UtilityTests
     {
         [Fact]
+        public void TestImageExtensionCaseSensitivityIsPinned()
+        {
+            // the base64-src removal scan is case-insensitive (upstream parity)
+            Assert.True(NodeUtility.ContainsImageExtension("photo.JPG", ignoreCase: true));
+            // the copy-selection patterns are case-sensitive (upstream parity)
+            Assert.False(NodeUtility.LooksLikeLazyImageSrc("photo.JPG"));
+            Assert.True(NodeUtility.LooksLikeLazyImageSrc("photo.jpg"));
+            Assert.False(NodeUtility.LooksLikeLazyImageSrcset("photo.JPG 2x"));
+            Assert.True(NodeUtility.LooksLikeLazyImageSrcset("photo.jpg 2x"));
+        }
+
+        [Fact]
         public void TestStyleWithMultipleVisibilityTermsReturnsCorrectVisibility()
         {
             var style = "background-color: rgb(255, 255, 255); border: 1px solid rgb(204, 204, 204); box-shadow: rgba(0, 0, 0, 0.2) 2px 2px 3px; position: absolute; transition: visibility 0s linear 0.3s, opacity 0.3s linear 0s; opacity: 0; visibility: hidden; z-index: 2000000000; left: 0px; top: -10000px;";
