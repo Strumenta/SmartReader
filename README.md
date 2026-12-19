@@ -11,8 +11,8 @@
 <a href="https://www.nuget.org/packages/SmartReader/">
     <img src="https://img.shields.io/nuget/dt/SmartReader" alt="Downloads on Nuget"/>
 </a>
-<a href="https://ci.appveyor.com/project/GabrieleTomassetti/smartreader">
-    <img src="https://ci.appveyor.com/api/projects/status/sdbndj848icahnfq?svg=true" alt="Build status"/>
+<a href="https://github.com/strumenta/SmartReader/actions/workflows/dotnet.yml">
+    <img src="https://github.com/strumenta/SmartReader/actions/workflows/dotnet.yml/badge.svg" alt=".NET build status"/>
 </a>
 <a href="https://github.com/strumenta/smartreader/License">
     <img src="https://img.shields.io/github/license/strumenta/smartreader" alt="Apache License"/>

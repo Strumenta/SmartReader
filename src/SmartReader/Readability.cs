@@ -400,13 +400,19 @@ namespace SmartReader
             return result.ToString();
         }
 
-        private static string RemoveLeadingTitleSeparators(string value)
+        private static string RemoveFirstTitleSegment(string value)
         {
+            // mirrors the regex ^[^sep]*[sep]: the first run of non-separator
+            // characters plus exactly one separator after it, so the first
+            // segment of the title is dropped along with its trailing separator
             var position = 0;
-            while (position < value.Length && IsArticleTitleSeparator(value[position]))
+            while (position < value.Length && !IsArticleTitleSeparator(value[position]))
                 position++;
 
-            return position == 0 ? value : value.Substring(position);
+            if (position >= value.Length)
+                return value;
+
+            return value.Substring(position + 1);
         }
 
         private static int TitleWordCount(string value)
@@ -581,7 +587,7 @@ namespace SmartReader
 
                 // If the resulting title is too short, remove the first part instead:
                 if (wordCount(curTitle) < 3)
-                    curTitle = RemoveLeadingTitleSeparators(origTitle);
+                    curTitle = RemoveFirstTitleSegment(origTitle);
             }
             else if (curTitle.Contains(": "))
             {

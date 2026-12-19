@@ -93,6 +93,17 @@ namespace SmartReaderTests
             Assert.Equal("An article with a complex idea", Readability.GetArticleTitle(doc));
         }
 
+        [Theory]
+        [InlineData("Foo Bar Baz Qux / Site Name", "Foo Bar Baz Qux")]
+        [InlineData("Site | Alpha Beta Gamma Delta Epsilon", "Alpha Beta Gamma Delta Epsilon")]
+        public void TestGetArticleTitleSeparatorCleanup(string title, string expected)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><head><title>{title}</title></head><body></body></html>");
+
+            Assert.Equal(expected, Readability.GetArticleTitle(doc));
+        }
+
         [Fact]
         public void TestGetArticleTitleSeparatorNoSpace()
         {
@@ -448,7 +459,11 @@ namespace SmartReaderTests
         [Theory]
         [InlineData("https://localhost/2024/13/article")]
         [InlineData("https://localhost/0000/01/article")]
-        public void TestGetMetadataInvalidDateInUrlIsIgnored(string url)
+        [InlineData("https://localhost/2020/13/story.html")]
+        [InlineData("https://localhost/2020/00/story.html")]
+        [InlineData("https://localhost/2020/13/05/story.html")]
+        [InlineData("https://localhost/0000/05/story.html")]
+        public void TestGetMetadataDateUrlIgnoresInvalidYearAndMonth(string uri)
         {
             var parser = new HtmlParser(new HtmlParserOptions());
             var doc = parser.ParseDocument(@"<html>
@@ -456,10 +471,38 @@ namespace SmartReaderTests
                <body></body>
                </html>");
 
-            var metadata = Readability.GetArticleMetadata(doc, new Uri(url), "",
-                new Dictionary<string, string>());
+            var metadata = Readability.GetArticleMetadata(doc, new Uri(uri), "", new Dictionary<string, string>());
 
             Assert.Null(metadata.PublicationDate);
+        }
+
+        [Fact]
+        public void TestGetMetadataDateUrlZeroDayDefaultsToFirstDay()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument(@"<html>
+               <head></head>
+               <body></body>
+               </html>");
+
+            var metadata = Readability.GetArticleMetadata(doc, new Uri("https://localhost/2020/05/00/story.html"), "",
+                new Dictionary<string, string>());
+
+            Assert.Equal(new DateTime(2020, 5, 1), metadata.PublicationDate);
+        }
+
+        [Fact]
+        public void TestInvalidUrlDateDoesNotLoseArticle()
+        {
+            const string paragraph = "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>";
+            var html = $"<html><head><title>A plain test article title here</title></head><body><div>{string.Concat(Enumerable.Repeat(paragraph, 3))}</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/2020/13/story.html", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.True(article.IsReadable);
+            Assert.Null(article.PublicationDate);
+            Assert.Contains("Lorem ipsum", article.TextContent);
         }
 
         [Fact]
@@ -972,6 +1015,67 @@ namespace SmartReaderTests
 
             Assert.False(article.IsReadable);
             Assert.Null(article.PublicationDate);
+        }
+
+        [Fact]
+        public void TestAddToReadabilityScoreAccumulatesNegativeScores()
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument("<html><body><div></div></body></html>");
+            var node = doc.Body.FirstElementChild;
+
+            // readability scores live in a per-pass side table rather than DOM
+            // attributes, so the accumulation semantics are exercised there
+            var statesType = typeof(Reader).GetNestedType("ReadabilityNodeStates",
+                System.Reflection.BindingFlags.NonPublic)!;
+            var states = Activator.CreateInstance(statesType)!;
+            object Invoke(string name, params object[] args) => statesType
+                .GetMethod(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .Invoke(states, args);
+
+            Invoke("SetScore", node, -25d);
+            Invoke("AddToScore", node, 8d);
+
+            Assert.Equal(-17d, (double)Invoke("GetScore", node)!);
+        }
+
+        [Fact]
+        public void TestNegativeScoredSiblingIsNotAppended()
+        {
+            static string Paragraph(string tag) =>
+                $"<p>{tag} Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>";
+
+            var promo = Paragraph("PROMO1") + Paragraph("PROMO2");
+            var main = string.Concat(Enumerable.Range(1, 5).Select(i => Paragraph($"MAIN{i}")));
+            var html = "<html><head><title>A plain test article title here</title></head><body>" +
+                       $"<section class=\"promo\">{promo}</section>" +
+                       $"<div>{main}</div>" +
+                       "</body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("MAIN1", article.TextContent);
+            Assert.DoesNotContain("PROMO1", article.TextContent);
+        }
+
+        [Fact]
+        public void TestMostlyListContentIsPreserved()
+        {
+            const string paragraph = "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>";
+            var content = string.Concat(Enumerable.Repeat(paragraph, 4));
+            var items = string.Concat(Enumerable.Range(1, 5).Select(i =>
+                $"<li><a href=\"https://example.org/source-{i}\">Source document number {i} with a title</a></li>"));
+            var html = "<html><head><title>A plain test article title here</title></head><body>" +
+                       $"<div>{content}<div>Sources: <ul>{items}</ul></div></div>" +
+                       "</body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.True(article.IsReadable);
+            Assert.Contains("Lorem ipsum", article.TextContent);
+            Assert.Contains("Source document number 1", article.TextContent);
         }
 
         [Fact]

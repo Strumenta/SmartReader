@@ -94,6 +94,8 @@ namespace SmartReader
             {
                 internal double Score { get; set; }
 
+                internal bool ScoreInitialized { get; set; }
+
                 internal bool IsDataTable { get; set; }
 
                 internal bool? DataTableAncestor { get; set; }
@@ -106,15 +108,25 @@ namespace SmartReader
                 return states.TryGetValue(node, out var state) ? state.Score : 0D;
             }
 
+            internal bool HasInitializedScore(IElement node)
+            {
+                // a node whose accumulated score legitimately reaches zero is still
+                // initialized, so zero cannot be used as a proxy for initialization
+                return states.TryGetValue(node, out var state) && state.ScoreInitialized;
+            }
+
             internal void SetScore(IElement node, double score)
             {
-                GetOrCreateState(node).Score = score;
+                var state = GetOrCreateState(node);
+                state.Score = score;
+                state.ScoreInitialized = true;
             }
 
             internal void AddToScore(IElement node, double score)
             {
                 var state = GetOrCreateState(node);
-                state.Score = state.Score > 0D ? state.Score + score : score;
+                state.Score += score;
+                state.ScoreInitialized = true;
             }
 
             internal bool IsDataTable(IElement node)
@@ -1526,7 +1538,7 @@ namespace SmartReader
                             string.IsNullOrEmpty(ancestorEl.ParentElement?.TagName))
                             return;
 
-                        if (nodeStates.GetScore(ancestorEl).CompareTo(0.0) == 0)
+                        if (!nodeStates.HasInitializedScore(ancestorEl))
                         {
                             InitializeNode(ancestorEl, nodeStates);
                             candidates.Add(ancestorEl);
@@ -1641,7 +1653,7 @@ namespace SmartReader
                         }
                     }
 
-                    if (nodeStates.GetScore(topCandidate!).CompareTo(0.0) == 0)
+                    if (!nodeStates.HasInitializedScore(topCandidate!))
                     {
                         InitializeNode(topCandidate, nodeStates);
                     }
@@ -1660,7 +1672,7 @@ namespace SmartReader
                     var scoreThreshold = lastScore / 3;
                     while (parentOfTopCandidate.TagName is not "BODY")
                     {
-                        if (nodeStates.GetScore(parentOfTopCandidate).CompareTo(0.0) == 0)
+                        if (!nodeStates.HasInitializedScore(parentOfTopCandidate))
                         {
                             parentOfTopCandidate = parentOfTopCandidate.ParentElement!;
                             continue;
@@ -1689,12 +1701,12 @@ namespace SmartReader
                         parentOfTopCandidate = topCandidate.ParentElement!;
                     }
 
-                    if (nodeStates.GetScore(topCandidate).CompareTo(0.0) == 0)
+                    if (!nodeStates.HasInitializedScore(topCandidate))
                     {
                         InitializeNode(topCandidate, nodeStates);
                     }
                 }
-                
+
                 // Now that we have the top candidate, look through its siblings for content
                 // that might also be related. Things like preambles, content split by ads
                 // that we removed, etc.

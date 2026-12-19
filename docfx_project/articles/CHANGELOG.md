@@ -1,8 +1,14 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
-## 0.11.2 - 2026/12/13
-- Added an optional `cancellationToken` parameter to `GetImagesAsync` (used by the WebDemo to bound image requests)
+## 0.12.1
+- Fixed issue #78, title cleanup regexes never matched, so titles with separators were returned unchanged (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+- Fixed issue #79, readability score was overwritten instead of accumulated when zero or negative, losing negative penalties (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+- Fixed issue #80, invalid URL date segments (month 00 or 13, year 0000, day 00) threw ArgumentOutOfRangeException and the article was lost (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+- Fixed issue #81, list ratio in conditional cleaning used integer division, so mostly-list blocks were incorrectly removed (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+
+## 0.12.0 - 2026/12/13
+- Added an optional `cancellationToken` parameter to `GetImagesAsync`
 - Fixed bug in recognition of hidden elements via `display`/`visibility` style declarations (comparison is now case-insensitive and values with `!important` are handled)
 - Fixed bugs in parsing of JSON-LD metadata: `author` can now be a string or an array of strings/objects, `image` can be an object with a `url` property, fixed crash reading `datePublished`
 - Fixed handling of invalid or malformed charset declared in the HTTP header (invalid charsets now fall back to UTF-8)
