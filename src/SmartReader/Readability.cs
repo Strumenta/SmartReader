@@ -252,7 +252,7 @@ namespace SmartReader
             const string titleSeparators = @"\|\-–—\\\/>»";
             if (Regex.IsMatch(curTitle, $"\\s[{titleSeparators}]\\s"))
             {
-                titleHadHierarchicalSeparators = Regex.IsMatch(curTitle, @"\\s[\\\/>»]\\s");
+                titleHadHierarchicalSeparators = Regex.IsMatch(curTitle, @"\s[\\\/>»]\s");
                 
                 Match lastSeparator = Regex.Matches(origTitle, $"\\s[{titleSeparators}]\\s", RegexOptions.IgnoreCase)
                     .Cast<Match>().LastOrDefault();                
@@ -262,7 +262,7 @@ namespace SmartReader
                 
                 // If the resulting title is too short, remove the first part instead:
                 if (wordCount(curTitle) < 3)
-                    curTitle = Regex.Replace(origTitle, $"^[{titleSeparators}]*[{titleSeparators}]", 
+                    curTitle = Regex.Replace(origTitle, $"^[^{titleSeparators}]*[{titleSeparators}]",
                         "", RegexOptions.IgnoreCase);
             }
             else if (curTitle.Contains(": "))
@@ -305,7 +305,7 @@ namespace SmartReader
             if (curTitleWordCount <= 4 && (
                     !titleHadHierarchicalSeparators ||
                     curTitleWordCount !=
-                    wordCount(Regex.Replace(origTitle, @"\\s[" + titleSeparators + @"]\\s", "", RegexOptions.IgnoreCase)) - 1))
+                    wordCount(Regex.Replace(origTitle, @"\s[" + titleSeparators + @"]\s", "", RegexOptions.IgnoreCase)) - 1))
             {
                 curTitle = origTitle;
             }

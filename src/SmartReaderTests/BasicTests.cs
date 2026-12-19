@@ -93,6 +93,17 @@ namespace SmartReaderTests
             Assert.Equal("An article with a complex idea", Readability.GetArticleTitle(doc));
         }
 
+        [Theory]
+        [InlineData("Foo Bar Baz Qux / Site Name", "Foo Bar Baz Qux")]
+        [InlineData("Site | Alpha Beta Gamma Delta Epsilon", "Alpha Beta Gamma Delta Epsilon")]
+        public void TestGetArticleTitleSeparatorCleanup(string title, string expected)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><head><title>{title}</title></head><body></body></html>");
+
+            Assert.Equal(expected, Readability.GetArticleTitle(doc));
+        }
+
         [Fact]
         public void TestGetArticleTitleSeparatorNoSpace()
         {
