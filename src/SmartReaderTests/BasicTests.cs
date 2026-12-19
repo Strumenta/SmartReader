@@ -837,6 +837,61 @@ namespace SmartReaderTests
             Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.Message)));
         }
 
+        // a response body that never arrives and never ends: correct timeout
+        // behavior must abandon it instead of hanging forever
+        private class HungStream : Stream
+        {
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => 0; set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+        }
+
+        [Fact]
+        public void TestRequestTimeoutHasNonBreakingDefault()
+        {
+            var reader = new Reader("https://localhost/article");
+
+            Assert.Equal(TimeSpan.FromSeconds(100), reader.RequestTimeout);
+        }
+
+        [Fact]
+        public async Task TestHungResponseBodyErrorsInsteadOfHanging()
+        {
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/article")
+                .Respond(() =>
+                {
+                    var content = new StreamContent(new HungStream());
+                    content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html");
+                    var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+                    return Task.FromResult(response);
+                });
+
+            var reader = new Reader("https://localhost/article");
+            reader.RequestTimeout = TimeSpan.FromMilliseconds(500);
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var article = await reader.GetArticleAsync();
+            stopwatch.Stop();
+
+            Assert.False(article.Completed);
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"fetch took {stopwatch.Elapsed}, expected the timeout to abandon it");
+        }
+
         [Fact]
         public void TestTimeToReadRoundsToNearestMinute()
         {

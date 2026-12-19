@@ -189,6 +189,10 @@ namespace SmartReader
         /// <value>Default: 20,000,000</value>
         public long MaxResponseBytes { get; set; } = 20_000_000;
 
+        /// <summary>Maximum time budget for a single network request, including reading the response body. A server that drips the body slowly will now fail with an error instead of hanging the fetch forever. Set to <c>TimeSpan.Zero</c> or a negative value for no timeout.</summary>
+        /// <value>Default: 100 seconds, the same as the HttpClient default</value>
+        public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(100);
+
         /// <summary>The number of top candidates to consider when analysing how tight the competition is among candidates</summary>
         /// <value>Default: 5</value>
         public int NTopCandidates { get; set; } = 5;
@@ -2715,13 +2719,35 @@ namespace SmartReader
                 httpClient.DefaultRequestHeaders.UserAgent.TryParseAdd(_userAgent);
         }
 
-        private async Task<(MemoryStream Stream, Uri FinalUri)> GetStreamAsync(Uri resource, CancellationToken token)
+        private HttpClient CreateHttpClient()
         {
-            using var httpClient = new HttpClient(_httpClientHandler.Value, false);
+            var httpClient = new HttpClient(_httpClientHandler.Value, false);
 
             TrySetUserAgent(httpClient);
+            httpClient.Timeout = RequestTimeout > TimeSpan.Zero ? RequestTimeout : System.Threading.Timeout.InfiniteTimeSpan;
 
-            using var response = await httpClient.GetAsync(resource, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            return httpClient;
+        }
+
+        // HttpClient.Timeout stops applying once the response headers are in, so a
+        // linked token source is needed to keep the body read bounded as well
+        private CancellationTokenSource CreateRequestTimeoutTokenSource(CancellationToken token)
+        {
+            var tokenSource = CancellationTokenSource.CreateLinkedTokenSource(token);
+
+            if (RequestTimeout > TimeSpan.Zero)
+                tokenSource.CancelAfter(RequestTimeout);
+
+            return tokenSource;
+        }
+
+        private async Task<(MemoryStream Stream, Uri FinalUri)> GetStreamAsync(Uri resource, CancellationToken token)
+        {
+            using var httpClient = CreateHttpClient();
+            using var timeoutTokens = CreateRequestTimeoutTokenSource(token);
+            var requestToken = timeoutTokens.Token;
+
+            using var response = await httpClient.GetAsync(resource, HttpCompletionOption.ResponseHeadersRead, requestToken).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -2754,7 +2780,7 @@ namespace SmartReader
             // MaxResponseBytes; bytes are counted after any decompression performed
             // by the handler, since the Content-Length header cannot be trusted
             using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            var bytes = await ReadStreamWithLimitAsync(source, MaxResponseBytes, token).ConfigureAwait(false);
+            var bytes = await ReadStreamWithLimitAsync(source, MaxResponseBytes, requestToken).ConfigureAwait(false);
             var stream = new MemoryStream(bytes);
 
             // the request uri reflects any redirect followed by the handler
@@ -2763,13 +2789,12 @@ namespace SmartReader
 
         internal async Task<long> GetImageSizeAsync(Uri imageSrc, CancellationToken cancellationToken = default)
         {
-            using var httpClient = new HttpClient(_httpClientHandler.Value, false);
-
-            TrySetUserAgent(httpClient);
+            using var httpClient = CreateHttpClient();
+            using var timeoutTokens = CreateRequestTimeoutTokenSource(cancellationToken);
 
             var headRequest = new HttpRequestMessage(HttpMethod.Head, imageSrc);
 
-            using var response = await httpClient.SendAsync(headRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            using var response = await httpClient.SendAsync(headRequest, HttpCompletionOption.ResponseHeadersRead, timeoutTokens.Token).ConfigureAwait(false);
 
             long size = 0;
 
@@ -2786,11 +2811,11 @@ namespace SmartReader
 
         internal async Task<(byte[] Bytes, string? ContentType)> GetImageBytesAsync(Uri resource, CancellationToken cancellationToken = default)
         {
-            using var httpClient = new HttpClient(_httpClientHandler.Value, false);
+            using var httpClient = CreateHttpClient();
+            using var timeoutTokens = CreateRequestTimeoutTokenSource(cancellationToken);
+            var requestToken = timeoutTokens.Token;
 
-            TrySetUserAgent(httpClient);
-
-            using var response = await httpClient.GetAsync(resource, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            using var response = await httpClient.GetAsync(resource, HttpCompletionOption.ResponseHeadersRead, requestToken).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -2802,7 +2827,7 @@ namespace SmartReader
             // stream the body so that downloads larger than MaxImageBytes can be
             // aborted instead of being buffered whole in memory
             using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            var bytes = await ReadStreamWithLimitAsync(source, MaxImageBytes, cancellationToken).ConfigureAwait(false);
+            var bytes = await ReadStreamWithLimitAsync(source, MaxImageBytes, requestToken).ConfigureAwait(false);
 
             return (bytes, contentType);
         }
