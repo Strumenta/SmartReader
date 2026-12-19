@@ -1372,15 +1372,17 @@ namespace SmartReader
                             node = NodeUtility.RemoveAndGetNext(node);
                             continue;
                         }
-                    }
 
-                    // Remove nodes with unlikely roles
-                    if (unlikelyRoles.Contains(node.GetAttribute("role")))
-                    {
-                        if (Debug || Logging == ReportLevel.Info)
-                            LoggerDelegate($"Removing content with role {node.GetAttribute("role")} -  {matchString}");
-                        node = NodeUtility.RemoveAndGetNext(node);
-                        continue;
+                        // Remove nodes with unlikely roles; upstream nests this inside
+                        // the strip flag, so that disabling StripUnlikelys on retry
+                        // can restore role-bearing content
+                        if (unlikelyRoles.Contains(node.GetAttribute("role")))
+                        {
+                            if (Debug || Logging == ReportLevel.Info)
+                                LoggerDelegate($"Removing content with role {node.GetAttribute("role")} -  {matchString}");
+                            node = NodeUtility.RemoveAndGetNext(node);
+                            continue;
+                        }
                     }
 
                     // Remove DIV, SECTION, and HEADER nodes without any content(e.g. text, image, video, or iframe).
@@ -1853,8 +1855,10 @@ namespace SmartReader
                         // No luck after removing flags, just return the longest text we found during the different loops
                         attempts = attempts.OrderByDescending(x => x.Length).ToList();
 
-                        // But first check if we actually have something
-                        if (attempts.Count == 0)
+                        // But first check if we actually have something: the best
+                        // attempt holding no text means extraction failed, rather
+                        // than succeeding with empty content
+                        if (attempts[0].Length == 0)
                         {
                             return null;
                         }

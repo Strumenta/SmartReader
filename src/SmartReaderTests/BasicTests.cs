@@ -1040,6 +1040,63 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestRoleOnlyContentIsRecoveredOnRetry()
+        {
+            // the only long text is inside a role="navigation" container: the first
+            // pass strips it, but exhausting the retry flags must recover it —
+            // extraction may never report success with empty content
+            static string Paragraph(string tag) =>
+                $"<p>{tag} Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>";
+
+            var nav = string.Concat(Enumerable.Range(1, 4).Select(i => Paragraph($"NAV{i}")));
+            var html = "<html><head><title>A plain test article title here</title></head><body>" +
+                       $"<div role=\"navigation\">{nav}</div>" +
+                       "</body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.True(article.IsReadable);
+            Assert.Contains("NAV1", article.TextContent);
+        }
+
+        [Fact]
+        public void TestHiddenOnlyContentDoesNotProduceEmptySuccess()
+        {
+            // the only content is invisible, so no pass can extract it: extraction
+            // must report failure rather than return an empty successful article
+            static string Paragraph(string tag) =>
+                $"<p>{tag} Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>";
+
+            var hidden = string.Concat(Enumerable.Range(1, 4).Select(i => Paragraph($"HIDDEN{i}")));
+            var html = "<html><head><title>A plain test article title here</title></head><body>" +
+                       $"<div style=\"display:none\">{hidden}</div>" +
+                       "</body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.False(article.IsReadable);
+        }
+
+        [Fact]
+        public void TestPlainArticleStillExtractsSuccessfully()
+        {
+            static string Paragraph(string tag) =>
+                $"<p>{tag} Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>";
+
+            var main = string.Concat(Enumerable.Range(1, 4).Select(i => Paragraph($"MAIN{i}")));
+            var html = "<html><head><title>A plain test article title here</title></head><body>" +
+                       $"<div>{main}</div>" +
+                       "</body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.True(article.IsReadable);
+            Assert.Contains("MAIN1", article.TextContent);
+        }
+
+        [Fact]
         public void TestNegativeScoredSiblingIsNotAppended()
         {
             static string Paragraph(string tag) =>
