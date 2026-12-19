@@ -185,6 +185,10 @@ namespace SmartReader
         /// <value>Default: 20,000,000</value>
         public long MaxImageBytes { get; set; } = 20_000_000;
 
+        /// <summary>Maximum number of bytes downloaded for the document itself. Downloads larger than this are aborted and parsing fails with an error article. Bytes are counted after any decompression performed by the handler, since the Content-Length header cannot be trusted. Set to 0 or a negative value to disable this protection.</summary>
+        /// <value>Default: 20,000,000</value>
+        public long MaxResponseBytes { get; set; } = 20_000_000;
+
         /// <summary>The number of top candidates to consider when analysing how tight the competition is among candidates</summary>
         /// <value>Default: 5</value>
         public int NTopCandidates { get; set; } = 5;
@@ -2746,10 +2750,12 @@ namespace SmartReader
             }
 
             // buffer the content so the response (and the underlying connection)
-            // can be disposed deterministically
-            var stream = new MemoryStream();
-            await response.Content.CopyToAsync(stream).ConfigureAwait(false);
-            stream.Position = 0;
+            // can be disposed deterministically, aborting downloads that exceed
+            // MaxResponseBytes; bytes are counted after any decompression performed
+            // by the handler, since the Content-Length header cannot be trusted
+            using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            var bytes = await ReadStreamWithLimitAsync(source, MaxResponseBytes, token).ConfigureAwait(false);
+            var stream = new MemoryStream(bytes);
 
             // the request uri reflects any redirect followed by the handler
             return (stream, response.RequestMessage?.RequestUri ?? resource);

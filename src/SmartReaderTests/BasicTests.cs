@@ -772,6 +772,71 @@ namespace SmartReaderTests
                 () => article.ConvertImagesToDataUriAsync(minSize: 0, cts.Token));
         }
 
+        private static string CreateSizedArticleHtml(int size)
+        {
+            var prefix = "<html><head><title>Article</title></head><body><article><p>";
+            var suffix = new string('x', 600) + "</p></article></body></html>";
+            var filler = new string('a', Math.Max(0, size - prefix.Length - suffix.Length));
+            return prefix + filler + suffix;
+        }
+
+        [Fact]
+        public void TestMaxResponseBytesHasGenerousSafeDefault()
+        {
+            var reader = new Reader("https://localhost/article");
+
+            Assert.Equal(20_000_000, reader.MaxResponseBytes);
+        }
+
+        [Fact]
+        public void TestResponseExceedingMaxResponseBytesAborts()
+        {
+            var html = CreateSizedArticleHtml(300_000);
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/article").Respond("text/html", html);
+
+            var reader = new Reader("https://localhost/article");
+            reader.MaxResponseBytes = 200_000;
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = reader.GetArticle();
+
+            Assert.False(article.Completed);
+            Assert.Contains(article.Errors, error => error.Message.Contains("exceeds the limit", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void TestResponseWithinMaxResponseBytesCompletes()
+        {
+            var html = CreateSizedArticleHtml(300_000);
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/article").Respond("text/html", html);
+
+            var reader = new Reader("https://localhost/article");
+            reader.MaxResponseBytes = 300_000;
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.Message)));
+        }
+
+        [Fact]
+        public void TestMaxResponseBytesCanBeDisabled()
+        {
+            var html = CreateSizedArticleHtml(300_000);
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When("https://localhost/article").Respond("text/html", html);
+
+            var reader = new Reader("https://localhost/article");
+            reader.MaxResponseBytes = 0;
+            Reader.SetBaseHttpClientHandler(mockHttp);
+
+            var article = reader.GetArticle();
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(error => error.Message)));
+        }
+
         [Fact]
         public void TestTimeToReadRoundsToNearestMinute()
         {
