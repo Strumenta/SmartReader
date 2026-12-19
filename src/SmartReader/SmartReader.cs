@@ -1053,6 +1053,10 @@ namespace SmartReader
         {
             NodeUtility.CleanStyles(articleContent, token);
 
+            // Strip comment nodes from the output, as upstream does; among other
+            // things this removes IE conditional comments inside picture elements
+            NodeUtility.RemoveComments(articleContent);
+
             // Check for data tables before we continue, to avoid removing items in
             // those tables, which will often be isolated even though they're
             // visually linked to other content-ful elements (text, images, etc.).
