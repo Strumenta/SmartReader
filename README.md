@@ -113,6 +113,27 @@ if(article.IsReadable)
 }
 ```
 
+##  Security
+
+### `Article.Content` is not sanitized
+
+The HTML returned in `Article.Content` is **not sanitized**. SmartReader is a content extractor, not a sanitizer: its cleaning passes remove elements that hurt extraction (scripts, styles, most interactive cruft), but they are not a security boundary. In particular, attacker-controlled markup can survive in the output, including:
+
+- inline event handlers (`onclick`, `onerror`, `onload`, …) on any element;
+- dangerous URI schemes (`data:`, `vbscript:`, `file:`) in media `src`/`poster`/`srcset` and in `AlternativeLanguageUris` — only `<a href="javascript:…">` links are neutered, nothing else;
+- `iframe`/`object`/`embed` elements, which are *kept* whenever any attribute loosely matches the embedded-video regex (so `srcdoc` and attacker-chosen URLs can survive);
+- `<form>` elements and their `action`, SVG `xlink:href`, and `<meta http-equiv="refresh">` in the body.
+
+**If you render `Content` in a browser, a webview, or a HTML-capable UI, you must sanitize it yourself** with an allowlist-based sanitizer, such as [HtmlSanitizer](https://github.com/mganss/HtmlSanitizer). The [WebDemo](src/SmartReader.WebDemo/Controllers/HomeController.cs) shows how. Do not try to filter individual schemes or attributes yourself: piecemeal filtering gives a false sense of safety, because the vectors above reinforce each other. If your consumers need offline/EPUB images, configure the sanitizer to keep `data:`/`blob:` on `img` `src`/`srcset` — they are legitimately wanted there, but that is a per-application decision.
+
+As defense in depth, also consider a strict [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) for any page that renders extracted content.
+
+The `TextContent` and metadata properties are plain text and carry no active content, but they are attacker-controlled text: treat them accordingly (e.g. never interpolate them raw into HTML, SQL, or shell commands).
+
+### Image fetching performs network requests
+
+`GetImagesAsync` and `ConvertImagesToDataUriAsync` fetch URLs chosen by the page author — even when you parse HTML you supplied yourself, because the markup itself decides which URLs are fetched. This is SSRF-capable: a hostile page can make your server request internal endpoints, and `ConvertImagesToDataUriAsync` inlines the response bodies into `Content` as base64. Use `MaxImagesToProbe`, `MaxImageBytes` and `RequestTimeout` to bound the blast radius, or avoid these methods when processing untrusted documents. The images are only fetched when you call these methods; plain parsing never fetches subresources.
+
 ##  Settings
 
 The following settings on the `Reader` class can be modified.

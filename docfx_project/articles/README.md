@@ -189,10 +189,14 @@ Alternatively, you can retrieve the content yourself in some other way and just 
 
 ### Security of Untrusted Input
 
-SmartReader does not perform any security check on the input. If you are using SmartReader with untrusted input and you are displaying the content to the user, it is your responsibility to make sure that nothing bad happens.
+`Article.Content` is **not sanitized**. SmartReader is a content extractor, not a sanitizer: its cleaning passes remove elements that hurt extraction, but they are not a security boundary. Attacker-controlled markup can survive in the output, including inline event handlers (`onclick`, `onerror`, …), dangerous URI schemes (`data:`, `vbscript:`, `file:`) in media attributes — only `<a href="javascript:…">` links are neutered — `iframe`/`object`/`embed` elements kept by the loose embedded-video check, form actions, SVG `xlink:href`, and `<meta http-equiv="refresh">`.
 
-The Readability team suggests using a sanitizer library. On .NET you could the [HTML Sanitizer](https://github.com/mganss/HtmlSanitizer) library. They also recommend using
+If you render `Content` in a browser, a webview, or any HTML-capable UI, you must sanitize it yourself with an allowlist-based sanitizer, such as the [HTML Sanitizer](https://github.com/mganss/HtmlSanitizer) library; the WebDemo shows how. Do not rely on piecemeal filtering of individual schemes or attributes: it gives a false sense of safety. If your application needs offline/EPUB images, configure the sanitizer to keep `data:`/`blob:` on `img` `src`/`srcset` — a legitimate per-application exception.
+
+The Readability team also recommends using
 [CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) to add further defense-in-depth restrictions to what you allow the resulting content to do.
+
+Note also that `GetImagesAsync` and `ConvertImagesToDataUriAsync` fetch URLs chosen by the page author — even when parsing HTML you supplied yourself. This is SSRF-capable, and `ConvertImagesToDataUriAsync` inlines response bodies into `Content` as base64. Bound this with `MaxImagesToProbe`, `MaxImageBytes` and `RequestTimeout`, or avoid these methods for untrusted documents.
 
 ### Potential Thread Issues When Using Synchronous Methods
 

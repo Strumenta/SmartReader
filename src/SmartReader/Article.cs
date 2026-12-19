@@ -34,6 +34,16 @@ namespace SmartReader
         public string? FeaturedImage { get; private set; }
 
         /// <value>The HTML content</value>
+        /// <remarks>
+        /// <para><b>This HTML is not sanitized.</b> SmartReader is a content extractor, not a
+        /// sanitizer: active content from the source page can survive in this output, including
+        /// inline event handlers, dangerous URI schemes in media attributes
+        /// (only <c>&lt;a href="javascript:…"&gt;</c> is neutered), embedded frames kept by the
+        /// video check, form actions and meta refreshes.</para>
+        /// <para>If you render this HTML in a browser, webview or any HTML-capable UI, sanitize it
+        /// first with an allowlist-based sanitizer (e.g. HtmlSanitizer). Do not rely on piecemeal
+        /// filtering of individual schemes or attributes.</para>
+        /// </remarks>
         public string Content { get; private set; }
 
         /// <value>The excerpt, as provided by the metadata</value>
