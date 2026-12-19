@@ -1227,12 +1227,13 @@ namespace SmartReader
             // Cancel operation, if so requested
             token.ThrowIfCancellationRequested();
 
-            // serializing the page can take a long time on pathological documents:
-            // run it on another thread so the wait can be cancelled promptly
-            var task = Task.Run(() => { return page.InnerHtml; }, token);
-            task.Wait(token);
-
-            var pageCacheHtml = task.Result;
+            // serialize the page so retry passes can restore it. This is done inline:
+            // AngleSharp serialization is iterative and fast once the depth and element
+            // limits are enforced (tens of milliseconds even for 50k nodes), and it
+            // cannot be cancelled mid-flight anyway — running it on a background thread
+            // only orphaned the same CPU work and read the DOM without synchronization
+            // whenever the wait was cancelled
+            var pageCacheHtml = page.InnerHtml;
 
             int paragraphThreshold = GetParagraphThresholdBasedOnLanguage();
             int charThreshold = GetCharThresholdBasedOnLanguage();
