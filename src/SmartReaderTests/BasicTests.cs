@@ -807,6 +807,25 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestMostlyListContentIsPreserved()
+        {
+            const string paragraph = "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>";
+            var content = string.Concat(Enumerable.Repeat(paragraph, 4));
+            var items = string.Concat(Enumerable.Range(1, 5).Select(i =>
+                $"<li><a href=\"https://example.org/source-{i}\">Source document number {i} with a title</a></li>"));
+            var html = "<html><head><title>A plain test article title here</title></head><body>" +
+                       $"<div>{content}<div>Sources: <ul>{items}</ul></div></div>" +
+                       "</body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.True(article.IsReadable);
+            Assert.Contains("Lorem ipsum", article.TextContent);
+            Assert.Contains("Source document number 1", article.TextContent);
+        }
+
+        [Fact]
         public void TestAddOptionToRegularExpressionKeepsCompiled()
         {
             var reader = new Reader("https://localhost/article");

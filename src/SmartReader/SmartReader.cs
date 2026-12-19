@@ -2017,7 +2017,7 @@ namespace SmartReader
                     }
 
                     if (NodeUtility.GetInnerText(node).Length > 0)
-                        isList = listLength / NodeUtility.GetInnerText(node).Length > 0.9;
+                        isList = (double)listLength / NodeUtility.GetInnerText(node).Length > 0.9;
                 }
 
                 // First check if this node IS data table, in which case don't remove it.
