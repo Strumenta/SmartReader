@@ -1217,6 +1217,146 @@ namespace SmartReaderTests
             Assert.DoesNotContain(new string('y', 150), article.TextContent);
         }
 
+        private static (Article article, int passes) ParseCountingPasses(string html)
+        {
+            // "Starting grabArticle loop" is logged once per extraction pass,
+            // so counting those messages measures how deep into the retry
+            // cascade extraction went (the grabArticle banner fires only once)
+            var reader = new Reader("https://localhost/story", html) { Debug = true };
+            int passes = 0;
+            reader.LoggerDelegate = msg => { if (msg.StartsWith("Starting grabArticle loop")) passes++; };
+            return (reader.GetArticle(), passes);
+        }
+
+        [Fact]
+        public void TestRetryCascadeDisablesEachFlagInTurn()
+        {
+            // pass 1: the widget-classed container ends with negative total score
+            // (weight -25 + div +5 + propagation +10) and is removed by conditional
+            // cleaning, so extraction physically cannot contain REAL no matter
+            // which candidate wins; the decoy yields ~100 chars, far under the
+            // 500-char threshold. Each retry pass restores the page and disables
+            // one flag; with weights off the real container both wins the race
+            // and survives conditional cleaning (weight 0 plus positive score),
+            // so extraction succeeds on the third pass. Verified empirically:
+            // exactly 3 passes, real content recovered.
+            var realP = string.Concat(Enumerable.Repeat($"<p>REAL{new string('x', 400)}</p>", 2));
+            var html = "<html><head><title>A plain test article title here</title></head><body>"
+                + "<section>"
+                + $"<div class=\"widget\">{realP}</div>"
+                + $"<div><p>DECOY{new string('z', 100)}</p></div>"
+                + "</section>"
+                + "</body></html>";
+
+            var (article, passes) = ParseCountingPasses(html);
+
+            Assert.Equal(3, passes);
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("REAL", article.TextContent);
+        }
+
+        [Fact]
+        public void TestRetryExhaustionFallsBackToLongestAttempt()
+        {
+            // a small legitimate article is under the character threshold in
+            // every pass, so all three flags are disabled in turn without
+            // success; exhaustion must still return the longest attempt rather
+            // than failing - extraction of small articles must not regress
+            var paragraph = $"<p>{new string('x', 300)}</p>";
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + paragraph
+                + "</div></body></html>";
+
+            var (article, passes) = ParseCountingPasses(html);
+
+            Assert.Equal(4, passes);
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains(new string('x', 300), article.TextContent);
+        }
+
+        private static string BranchedArticleHtml(int depth)
+        {
+            // four equally-scored candidates in separate branches under one wrapper;
+            // the wrapper's own score stays below the candidates because upward
+            // propagation is divided per level, so only the top-candidate
+            // consolidation path can unify the branches in a single pass
+            string Branch(int n)
+            {
+                var inner = $"<p>B{n}{new string('x', 300)}</p>";
+                for (int i = 0; i < depth; i++)
+                    inner = $"<div>{inner}</div>";
+                return inner;
+            }
+
+            var branches = string.Concat(Enumerable.Range(1, 4).Select(Branch));
+            return "<html><head><title>A plain test article title here</title></head><body>"
+                + $"<div>{branches}</div>"
+                + "</body></html>";
+        }
+
+        [Fact]
+        public void TestConsolidationPromotesSharedAncestor()
+        {
+            var (article, passes) = ParseCountingPasses(BranchedArticleHtml(3));
+
+            Assert.Equal(1, passes);
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            for (int n = 1; n <= 4; n++)
+                Assert.Contains($"B{n}", article.TextContent);
+        }
+
+        [Fact]
+        public void TestConsolidationInitializesPromotedAncestorBeyondScoringDepth()
+        {
+            // at depth 6 the shared wrapper is beyond the scoring walk's ancestor
+            // depth (5), so it has no initialized score when consolidation promotes
+            // it - exercising the lazy initialization of the promoted candidate
+            var (article, passes) = ParseCountingPasses(BranchedArticleHtml(6));
+
+            Assert.Equal(1, passes);
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            for (int n = 1; n <= 4; n++)
+                Assert.Contains($"B{n}", article.TextContent);
+        }
+
+        [Fact]
+        public void TestAriaModalDialogIsRemoved()
+        {
+            // users cannot see elements bearing both aria-modal="true" and
+            // role="dialog" - they are overlay chrome, not article content
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 6));
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<div aria-modal=\"true\" role=\"dialog\"><p>OVERLAY signup wall text that must not appear</p></div>"
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.DoesNotContain("OVERLAY", article.TextContent);
+        }
+
+        [Fact]
+        public void TestDialogWithoutAriaModalIsNotRemovedByTheModalRule()
+        {
+            // control: the rule requires both attributes together, so
+            // aria-modal="true" without role="dialog" is not overlay chrome
+            // (role="dialog" alone is no discriminating control here because
+            // the unlikely-roles rule strips it independently)
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 6));
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<div aria-modal=\"true\"><p>LEGITIMATE content that should survive extraction</p></div>"
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("LEGITIMATE", article.TextContent);
+        }
+
         private static int ClassWeightOf(string attribute, string value)
         {
             var parser = new HtmlParser(new HtmlParserOptions());
