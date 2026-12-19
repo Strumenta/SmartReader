@@ -1740,7 +1740,7 @@ namespace SmartReader
                         if (string.Equals(sibling.ClassName, topCandidate.ClassName, StringComparison.Ordinal) && topCandidate.ClassName is not "")
                             contentBonus += nodeStates.GetScore(topCandidate) * 0.2;
 
-                        if (nodeStates.GetScore(sibling) > 0 &&
+                        if (nodeStates.HasInitializedScore(sibling) &&
                         ((nodeStates.GetScore(sibling) + contentBonus) >= siblingScoreThreshold))
                         {
                             append = true;

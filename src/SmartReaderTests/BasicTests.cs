@@ -1171,6 +1171,52 @@ namespace SmartReaderTests
             Assert.Null(ExtractedImgAttribute(article.Content, "src"));
         }
 
+        private static string ZeroScoreSiblingHtml(string siblingClass)
+        {
+            // the candidate: many long comma-free paragraphs, so its score clears 50
+            // and the sibling threshold equals the class-share bonus (score * 0.2)
+            var longParagraph = $"<p>{new string('x', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 13));
+
+            // the sibling form: initialized to -3 by its tag, then exactly cancelled
+            // back to zero by the propagation of one comma-free paragraph in
+            // [100,199] chars (score 1 base + 1 split-length + 1 length = 3
+            // at the full parent divider)
+            var sibling = $"<form class=\"{siblingClass}\"><p>{new string('y', 150)}</p></form>";
+
+            return "<html><head><title>A plain test article title here</title></head><body><div>"
+                + $"<div class=\"shared\">{candidate}</div>"
+                + sibling
+                + "</div></body></html>";
+        }
+
+        [Fact]
+        public void TestZeroScoreSiblingWithClassBonusIsAppended()
+        {
+            // upstream only requires the sibling to have initialized readability state;
+            // a legitimate zero score must not exclude it when the shared-class bonus
+            // lifts the sum over the threshold
+            var html = ZeroScoreSiblingHtml("shared");
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains(new string('y', 150), article.TextContent);
+        }
+
+        [Fact]
+        public void TestZeroScoreSiblingWithoutClassBonusIsNotAppended()
+        {
+            // control: without the shared class there is no bonus, so a zero-score
+            // sibling stays below the threshold either way
+            var html = ZeroScoreSiblingHtml("unrelated");
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.DoesNotContain(new string('y', 150), article.TextContent);
+        }
+
         [Fact]
         public void TestNegativeScoredSiblingIsNotAppended()
         {
