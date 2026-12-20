@@ -1911,10 +1911,14 @@ namespace SmartReader
             // Look for a special classname
             if (!string.IsNullOrEmpty(e.ClassName))
             {
-                if (RE_Negative.IsMatch(e.ClassName))
+                // Overflow clipping can be used on visible article content, so the
+                // overflow-hidden utility classes must not trigger the negative weight
+                var className = RemoveOverflowHiddenUtilityClasses(e.ClassName);
+
+                if (RE_Negative.IsMatch(className))
                     weight -= 25;
 
-                if (RE_Positive.IsMatch(e.ClassName))
+                if (RE_Positive.IsMatch(className))
                     weight += 25;
             }
 
@@ -1929,6 +1933,44 @@ namespace SmartReader
             }
 
             return weight;
+        }
+
+        /// <summary>
+        /// Remove Tailwind-style overflow clipping utility tokens
+        /// (<c>overflow-hidden</c>, <c>overflow-x-hidden</c>, <c>overflow-y-hidden</c>),
+        /// including variant prefixes (<c>md:overflow-hidden</c>) and important
+        /// modifiers (<c>!overflow-hidden</c>, <c>overflow-hidden!</c>), from a class
+        /// attribute value. These classes clip overflowing content without hiding
+        /// the element itself.
+        /// </summary>
+        private static string RemoveOverflowHiddenUtilityClasses(string className)
+        {
+            var tokens = className.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var kept = 0;
+            for (var i = 0; i < tokens.Length; i++)
+            {
+                if (!IsOverflowHiddenUtilityToken(tokens[i]))
+                {
+                    tokens[kept++] = tokens[i];
+                }
+            }
+
+            return kept == tokens.Length ? className : string.Join(" ", tokens, 0, kept);
+        }
+
+        private static bool IsOverflowHiddenUtilityToken(string token)
+        {
+            if (token.StartsWith('!'))
+                token = token.Substring(1);
+            if (token.EndsWith('!'))
+                token = token.Substring(0, token.Length - 1);
+
+            // a variant prefix (e.g. "md:" or chained "dark:md:") may precede the utility name
+            var lastColon = token.LastIndexOf(':');
+            if (lastColon >= 0)
+                token = token.Substring(lastColon + 1);
+
+            return token is "overflow-hidden" or "overflow-x-hidden" or "overflow-y-hidden";
         }
 
         /// <summary>
