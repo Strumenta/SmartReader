@@ -1947,7 +1947,7 @@ namespace SmartReader
             {
                 // Overflow clipping can be used on visible article content, so the
                 // overflow-hidden utility classes must not trigger the negative weight
-                var className = RemoveOverflowHiddenUtilityClasses(e.ClassName);
+                var className = RemoveOverflowHiddenUtilityClasses(e.ClassName!);
 
                 if (RE_Negative.IsMatch(className))
                     weight -= 25;
@@ -1994,9 +1994,9 @@ namespace SmartReader
 
         private static bool IsOverflowHiddenUtilityToken(string token)
         {
-            if (token.StartsWith('!'))
+            if (token.StartsWith("!", StringComparison.Ordinal))
                 token = token.Substring(1);
-            if (token.EndsWith('!'))
+            if (token.EndsWith("!", StringComparison.Ordinal))
                 token = token.Substring(0, token.Length - 1);
 
             // a variant prefix (e.g. "md:" or chained "dark:md:") may precede the utility name
