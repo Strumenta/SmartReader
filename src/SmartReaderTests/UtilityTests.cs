@@ -143,6 +143,31 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestDataTableWithHeaderInClassNameIsNotRemoved()
+        {
+            // Wikipedia data tables use class="wikitable sortable plainrowheaders":
+            // "plainrowheaders" matches the "header" unlikely-candidate pattern,
+            // and the table element itself was not exempt the way elements inside
+            // a table are (upstream issue #1036)
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 8));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<table class=\"wikitable sortable plainrowheaders\"><caption>Filmography</caption>"
+                + "<tr><th scope=\"col\">Year</th><th scope=\"col\">Title</th></tr>"
+                + "<tr><td>2001</td><td>Example film</td></tr>"
+                + "</table>"
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("Filmography", article.Content);
+            Assert.Contains("Example film", article.Content);
+        }
+
+        [Fact]
         public void TestVideoOnlyParagraphIsNotRemoved()
         {
             // a paragraph whose only content is a video is not empty, so it must

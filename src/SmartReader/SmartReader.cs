@@ -1369,7 +1369,8 @@ namespace SmartReader
                             !HasAncestorTag(node, "table") &&
                             !HasAncestorTag(node, "code") &&
                             node.TagName is not "BODY" &&
-                            node.TagName is not "A")
+                            node.TagName is not "A" &&
+                            node.TagName is not "TABLE")
                         {
                             if (Debug || Logging == ReportLevel.Info)
                                 LoggerDelegate("Removing unlikely candidate - " + matchString);
