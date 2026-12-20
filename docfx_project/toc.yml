@@ -3,3 +3,5 @@
 - name: API Reference
   href: api/
   homepage: api/index.md
+- name: 0.12.x docs
+  href: https://smartreader.inre.me/0.12/
