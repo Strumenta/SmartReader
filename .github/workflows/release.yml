@@ -1,0 +1,98 @@
+name: Release
+
+# Publishes the NuGet package when a version tag (e.g. 1.0.0-beta.1) is pushed.
+# The tag name becomes the package version (semver), overriding the placeholder
+# <Version> in the csproj.
+#
+# One-time setup required before the first tag:
+# 1. nuget.org -> Trusted Publishing: create a policy for repository
+#    Strumenta/SmartReader, workflow file "release.yml", environment "release".
+#    See https://learn.microsoft.com/nuget/nuget-org/trusted-publishing
+# 2. GitHub environment "release" with required reviewers: a pushed tag runs
+#    build+test+pack unattended, but the publish job waits for approval.
+# 3. Repository variable NUGET_USER: the nuget.org username (profile name,
+#    not the email address) that owns the package.
+#
+# Recommended: restrict creation of tags matching *.*.* to maintainers
+# (Settings -> Tags -> tag protection rules).
+
+on:
+  push:
+    tags:
+      - '*.*.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # The tag is the package version: a malformed tag must stop the run
+      # before anything is built, rather than publish a wrong version.
+      - name: Validate tag is semver
+        run: |
+          if ! echo "${GITHUB_REF_NAME}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Tag '${GITHUB_REF_NAME}' is not valid semver. The package version is taken from the tag; fix or delete the tag."
+            exit 1
+          fi
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Test
+        run: dotnet test --no-build -c Release --verbosity normal
+
+      - name: Pack
+        run: dotnet pack src/SmartReader/SmartReader.csproj -c Release --no-build -p:Version=${GITHUB_REF_NAME} -o artifacts
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuget-package
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write  # required for the GitHub OIDC token
+
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: nuget-package
+          path: artifacts
+
+      # ubuntu-latest runners ship with a recent .NET SDK preinstalled,
+      # which is sufficient for nuget push.
+      - name: NuGet login (OIDC -> temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # dotnet nuget push automatically includes the .snupkg symbol package
+      # when it sits next to the .nupkg. The temporary key expires in ~1h,
+      # so login must stay immediately before the push.
+      - name: Push to nuget.org
+        run: dotnet nuget push artifacts/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json

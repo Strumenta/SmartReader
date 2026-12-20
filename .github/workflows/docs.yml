@@ -1,0 +1,73 @@
+name: Docs
+
+# Rebuilds the documentation site with DocFX and pushes the result to the
+# documentation repository. Publishing the website itself is a separate manual
+# step (see PUBLISHING.md in that repo).
+#
+# Requires two pieces of repo configuration:
+# - DOCS_REPO_PAT secret: a fine-grained personal access token scoped to the
+#   documentation repository only, with Contents: read-write
+# - DOCS_REPO variable: the documentation repository in owner/name form
+
+# Triggered by version tags only, so the published root documentation always
+# matches the latest released package. Documentation for the development
+# branch is readable directly on GitHub; publishing it would describe
+# unreleased APIs to consumers of the released package. workflow_dispatch
+# remains as a deliberate escape hatch (e.g. to refresh the site structure
+# itself, as opposed to the content).
+on:
+  push:
+    tags:
+      - '*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-update
+
+jobs:
+  update-docs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout SmartReader
+        uses: actions/checkout@v7
+        with:
+          path: SmartReader
+
+      - name: Checkout documentation repo
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.DOCS_REPO }}
+          token: ${{ secrets.DOCS_REPO_PAT }}
+          path: SmartReader.Documentation
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install DocFX
+        run: dotnet tool install -g docfx --version 2.76.0
+
+      # dest in docfx.json points at ../../SmartReader.Documentation, which
+      # matches the sibling checkout layout above. DocFX only overwrites the
+      # files it generates: versioned archives (e.g. 0.12/) are untouched.
+      - name: Build documentation
+        working-directory: SmartReader/docfx_project
+        run: docfx docfx.json
+
+      - name: Commit and push changes
+        working-directory: SmartReader.Documentation
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No documentation changes."
+          else
+            git commit -m "Update documentation from Strumenta/SmartReader@${{ github.sha }}"
+            git push
+          fi
