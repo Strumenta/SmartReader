@@ -142,6 +142,28 @@ namespace SmartReaderTests
             Assert.True(NodeUtility.LooksLikeLazyImageSrcset("photo.jpg 2x"));
         }
 
+        [Fact]
+        public void TestVideoOnlyParagraphIsNotRemoved()
+        {
+            // a paragraph whose only content is a video is not empty, so it must
+            // survive the empty-paragraph cleanup (upstream issue #957)
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 8));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<p><video src=\"https://localhost/clip.mp4\"></video></p>"
+                + "<div><video><source src=\"https://localhost/nested.mp4\"></video></div>"
+                + "<p></p>"
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("clip.mp4", article.Content);
+            Assert.Contains("nested.mp4", article.Content);
+        }
+
         [Theory]
         // S, BDI and U are HTML5 phrasing content: without them a paragraph
         // containing them can be split around the element (upstream issue #997)

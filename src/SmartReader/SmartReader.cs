@@ -1105,8 +1105,8 @@ namespace SmartReader
             NodeUtility.RemoveNodes(articleContent.GetElementsByTagName("p"), static paragraph =>
             {
                 // At this point, nasty iframes have been removed, only remain embedded video ones.
-                var contentElementCount = NodeUtility.GetAllNodesWithTag(paragraph, new string[] { 
-                        "img", "embed", "object", "iframe" 
+                var contentElementCount = NodeUtility.GetAllNodesWithTag(paragraph, new string[] {
+                        "img", "video", "embed", "object", "iframe"
                     }).Length;
                 
                 return contentElementCount == 0 && string.IsNullOrEmpty(NodeUtility.GetInnerText(paragraph, false));
