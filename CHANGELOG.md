@@ -35,6 +35,20 @@ Bug fixes:
 - JSON-LD: `@context` objects are now matched on the `@vocab` keyword (previously a wrong key meant object contexts never matched — affected pages may now gain metadata), and `@type` arrays no longer throw
 - An invalid configured `UserAgent` no longer throws
 - `readability-score` values are no longer written into the DOM during parsing (also removes per-node double/string round-trips)
+- Fixed issue #78, title cleanup regexes never matched, so titles with separators were returned unchanged (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+- Fixed issue #79, readability score was overwritten instead of accumulated when zero or negative, losing negative penalties (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+- Fixed issue #80, invalid URL date segments (month 00 or 13, year 0000, day 00) threw ArgumentOutOfRangeException and the article was lost (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+- Fixed issue #81, list ratio in conditional cleaning used integer division, so mostly-list blocks were incorrectly removed (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+
+We also included fixes proposed from contributors upstream, but not yet merged in Readability. This is because upstream has become a bit slow in maintaining the project:
+
+- Paragraphs are no longer split around the inline elements `<s>`, `<bdi>` and `<u>`, now recognized as phrasing content (ported from mozilla/readability PR #1011, thanks to [SAY-5](https://github.com/SAY-5))
+- Paragraphs containing only a `<video>` are no longer removed as empty (ported from mozilla/readability PR #1041, thanks to [ahmednajaf](https://github.com/ahmednajaf))
+- Tables are no longer removed as unlikely candidates because of their own class names, e.g. Wikipedia's `plainrowheaders` matching `header` (ported from mozilla/readability PR #1038, thanks to [axchadxs](https://github.com/axchadxs))
+- Title prefix removal no longer corrupts prefixes containing a hyphen, e.g. `Wi-Fi Guide | Site Name` (ported from mozilla/readability PR #1033, thanks to [kwy404](https://github.com/kwy404))
+- Tailwind-style `overflow-hidden` utility classes no longer attract the negative class weight on legitimately visible content (ported from mozilla/readability PR #1042, thanks to [ahmednajaf](https://github.com/ahmednajaf))
+- Wikipedia section headings survive again: the `[edit]` links inside heading wrappers (`mw-editsection`) are stripped before cleaning, so headings are no longer misjudged as link-heavy blocks (ported from mozilla/readability PR #987, thanks to [rabumaabraham](https://github.com/rabumaabraham))
+- Data tables are kept whole when one of their row containers is picked as the top candidate or appended as a sibling, and table rows/cells left outside any table are converted to valid `div`/`p` markup instead of invalid orphans browsers would silently drop (ported from mozilla/readability PR #1045, thanks to [mnaoumov](https://github.com/mnaoumov))
 
 Performance:
 
@@ -50,11 +64,6 @@ Regex hardening:
 - All regular expressions now run with a match timeout; a pattern that would have run quadratically on hostile input fails the affected parse and records a `RegexMatchTimeoutException` in `Errors`
 - The patterns most exposed to quadratic backtracking were rewritten without regex: srcset splitting, whitespace-only-paragraph removal, meta name/property matching, and several small checks — verified equivalent to the previous regexes over ~950K harvested and generated inputs
 
-## 0.12.1
-- Fixed issue #78, title cleanup regexes never matched, so titles with separators were returned unchanged (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
-- Fixed issue #79, readability score was overwritten instead of accumulated when zero or negative, losing negative penalties (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
-- Fixed issue #80, invalid URL date segments (month 00 or 13, year 0000, day 00) threw ArgumentOutOfRangeException and the article was lost (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
-- Fixed issue #81, list ratio in conditional cleaning used integer division, so mostly-list blocks were incorrectly removed (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
 
 ## 0.12.0 - 2026/12/13
 - Added an optional `cancellationToken` parameter to `GetImagesAsync`
