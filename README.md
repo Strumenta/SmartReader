@@ -229,11 +229,15 @@ There is also a delegate to create a summary of the article : `CreateSummary`. A
 
 ## Exceptions
 
-The library could throw some exceptions, that should be caught and reported in the `Errors` property and set `Completed` to false.
+The library generally does not throw for document problems: failures produce an *error article* — `Errors` is populated and `Completed` and `IsReadable` are set to `false`. Because parsing is deferred to `GetArticle`/`GetArticleAsync`, this also applies to malformed input given to the `Reader(uri, text)`/`Reader(uri, stream)` constructors — the constructor itself no longer throws for bad input.
 
-If a document exceeds the `MaxElemsToParse` threshold (which has a non-zero default), the library will throw a standard `Exception`. Set the property to 0 or a negative value to disable this protection.
+Cases reported this way include:
 
-If fetching an HTTP resource fails, the library will throw an `HttpRequestException`. This happens when trying to fetch the whole article. Errors while fetching an image are instead ignored: the image is simply skipped.
+- a document exceeding `MaxElemsToParse`, `MaxInputChars` or `MaxResponseBytes` — abort the parse early rather than spend unbounded work on it; set the relevant property to `0` or a negative value to disable the protection;
+- a regular expression exceeding its match timeout (`RegexMatchTimeoutException`) on pathological input;
+- failure fetching the HTTP resource (`HttpRequestException`, request timeout).
+
+Errors while fetching an *image* are instead ignored: the image is simply skipped.
 
 ##  Project Structure
 

@@ -1,6 +1,54 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+Security hardening and performance work for processing untrusted documents. See the updated [SECURITY.md](SECURITY.md) for the new guidance on the three usage patterns.
+
+New `Reader` settings:
+
+- `MaxTreeDepth` (default 512) — elements deeper than this are moved up as siblings, matching how browsers bound nesting; set to 0 to disable
+- `MaxInputChars` (default 20,000,000) — inputs larger than this abort before parsing; set to 0 to disable
+- `MaxResponseBytes` (default 20,000,000) — document downloads larger than this are aborted; set to 0 to disable
+- `MaxImageBytes` (default 20,000,000) — caps a single image download in `ConvertImagesToDataUriAsync`; set to 0 to disable
+- `MaxImagesToProbe` (default 0, i.e. no limit) — caps the number of image URLs `GetImagesAsync` will request
+- `RequestTimeout` (default 100 s) — now also bounds reading the response body, so slow-drip responses fail instead of hanging forever
+- `StripInvisibleCharacters` (default true) — strips bidi controls, Unicode tag characters and other invisible characters used for content smuggling from `TextContent` and the metadata properties; the HTML `Content` is never altered
+
+Behavior changes:
+
+- Deferred parsing: the `Reader(uri, text)` and `Reader(uri, stream)` constructors no longer parse immediately — parsing happens on the first `GetArticle`/`GetArticleAsync` call. Properties set on the `Reader` (e.g. `PreCleanPage`, the new limits) now apply on those paths too, and parser failures produce an error article (`Errors` populated, `Completed`/`IsReadable` false) instead of escaping the constructor
+- `MaxElemsToParse` now defaults to 100,000 (was 0 = unlimited) and is enforced again after `<noscript>` images are unwrapped
+- `ConvertImagesToDataUriAsync` streams downloads and requires an image Content-Type from a fixed allowlist (the MIME type is no longer guessed from the URL extension); non-image responses are no longer embedded
+- Credentials embedded in the page URL (`user:password@host`) are no longer copied into absolutized links written to `Content`
+- The shared default HTTP handler no longer accepts cookies (`UseCookies = false`): cookies set while fetching one document are no longer sent when fetching another — this prevents cross-tenant cookie leakage in shared processes
+- `GetImagesAsync`/`ConvertImagesToDataUriAsync` accept a `CancellationToken`
+- Cancellation is now checked throughout the parse pipeline, not only during the network fetch
+
+Bug fixes:
+
+- Attacker-supplied `readability-score`/`datatable` attributes can no longer crash the parse or steer article selection: readability state moved out of DOM attributes into a per-parse side table, as upstream readability.js does
+- Deeply-nested documents (e.g. ~50k elements) no longer cause a stack overflow: depth beyond `MaxTreeDepth` is flattened and AngleSharp parsing itself is verified non-recursive
+- Documents exceeding `MaxElemsToParse` after `<noscript>` unwrapping are now rejected (the limit was previously bypassed by that step)
+- Malformed charset declarations in the HTTP header now fall back to UTF-8 on the forced-encoding path too, instead of aborting the parse
+- Malformed `hreflang` attributes are skipped instead of aborting the parse
+- JSON-LD: `@context` objects are now matched on the `@vocab` keyword (previously a wrong key meant object contexts never matched — affected pages may now gain metadata), and `@type` arrays no longer throw
+- An invalid configured `UserAgent` no longer throws
+- `readability-score` values are no longer written into the DOM during parsing (also removes per-node double/string round-trips)
+
+Performance:
+
+- `TextSimilarity` is now O(a+b) instead of O(a·b)
+- `TextContent`/inner-text values are computed once per node per cleaning pass instead of being re-materialized in loops
+- Live `IHtmlCollection` snapshots are taken before DOM mutation in `ReplaceBrs`, `RemoveNodes`, `UnwrapNoscriptImages` and `FixRelativeUris`
+- `MarkDataTables` uses one subtree walk per table instead of ~7
+- `GrabArticle` no longer leaves an orphaned serialization task running after a cancelled wait
+- Reduced allocations: unguarded `LoggerDelegate` string interpolations are guarded, the internal error list is only built when logging
+
+Regex hardening:
+
+- All regular expressions now run with a match timeout; a pattern that would have run quadratically on hostile input fails the affected parse and records a `RegexMatchTimeoutException` in `Errors`
+- The patterns most exposed to quadratic backtracking were rewritten without regex: srcset splitting, whitespace-only-paragraph removal, meta name/property matching, and several small checks — verified equivalent to the previous regexes over ~950K harvested and generated inputs
 ## 0.12.1
 - Fixed issue #78, title cleanup regexes never matched, so titles with separators were returned unchanged (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
 - Fixed issue #79, readability score was overwritten instead of accumulated when zero or negative, losing negative penalties (thanks to [Mathew Newman](https://github.com/Thenewmanator15))

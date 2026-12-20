@@ -27,7 +27,7 @@ namespace SmartReader.Example
             Reader reader = new Reader("https://arstechnica.com/cars/2020/03/as-covid-19-spreads-truckers-need-to-keep-on-trucking/");
 ```
 
-Calling the constructor does not retrieve the content. If you use a constructor with a second parameter, like `Reader(string uri, string text)` , you are already providing the content, so the library reads it.
+Calling the constructor does not retrieve the content, and it does not parse it either: parsing is always deferred to the `GetArticle`/`GetArticleAsync` call. This means that if you use a constructor with a second parameter, like `Reader(string uri, string text)`, you are providing the content without it being fetched — but the library will only parse it later, after you have had the chance to configure the `Reader` (including `PreCleanPage` and the safety limits).
 
 Since we want to do some editing on the final article, we use a custom operation. We are going to see this function later. To improve accuracy, we also edit the `RegularExpression.Positive` used to score the elements. We are not removing anything that is already there, we just add another option. This way there is an higher chance that any element with the class `article-content` will be preserved.
 

@@ -91,6 +91,10 @@ HttpMessageHandler majesticHandler = GetMyTailorMadeHttpMessageHandler();
 Reader.`SetBaseHttpClientHandler(majesticHandler);
 ```
 
+> **Process-global state.** `SetBaseHttpClientHandler`, `SetCustomUserAgent` and the `Article` delegates described below (`Serializer`, `Converter`, `LanguageIdentification`, `CreateSummary`) are *process-global* settings: one component changing them affects every other component in the same process, including code parsing other tenants' documents. In a shared process (a CMS plugin, a multi-tenant service) either set them once at startup or wrap temporary overrides in `try`/`finally` that restores the previous value.
+>
+> A custom handler is also the way to add SSRF protection: installing a handler that validates the destination of every request protects both page fetches and the image methods (`GetImagesAsync`, `ConvertImagesToDataUriAsync`), which fetch URLs chosen by the page author. The WebDemo project contains `SafeFetchHandler`, a canonical implementation of such a guard — see [SECURITY.md](SECURITY.md).
+
 ## Manipulating Content Returned by Article 
 
 By default the HTML content returned in the `Article` object it is just the property InnerHTML of the extracted HTML. You can change that by changing the static property `Serializer` of the `Article` class. This property is a `Func<IElement, string>` method, that is is a method that accepts as an argument an `IElement` and returns a `string`.
