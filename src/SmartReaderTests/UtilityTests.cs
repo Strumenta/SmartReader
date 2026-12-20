@@ -216,6 +216,97 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestEmptyListItemShellsAreRemoved()
+        {
+            // when the content of a list item is removed by the cleaning passes
+            // (here: input elements), the shell must not survive as a meaningless
+            // bullet; the list survives because of its real items
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 4));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<ul><li>First real item with enough text</li>"
+                + "<li> </li>"
+                + "<li><input type=\"text\"></li>"
+                + "<li>Second real item with enough text</li></ul>"
+                + candidate
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("First real item", article.Content);
+            Assert.Contains("Second real item", article.Content);
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(article.Content, "<li\\b").Count);
+        }
+
+        [Fact]
+        public void TestListItemWithOnlyAnImageIsKept()
+        {
+            // an item without text still renders something if it carries media
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 4));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<ul><li>First real item with enough text</li>"
+                + "<li><img src=\"https://localhost/image.jpg\" width=\"400\" height=\"300\"></li>"
+                + "<li>Second real item with enough text</li></ul>"
+                + candidate
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("image.jpg", article.Content);
+        }
+
+        [Fact]
+        public void TestEmptyListItemShellInsideDataTableIsKept()
+        {
+            // content inside data tables is exempt from the shell removal, as for
+            // the other cleaning passes, so that tabular structure is preserved
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 4));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<table summary=\"data\"><tr><th>Key</th><th>Value</th></tr>"
+                + "<tr><td>alpha</td><td><ul><li><input type=\"text\"></li><li>real table content</li></ul></td></tr>"
+                + "<tr><td>beta</td><td>gamma</td></tr></table>"
+                + candidate
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("real table content", article.Content);
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(article.Content, "<li\\b").Count);
+        }
+
+        [Fact]
+        public void TestListWhoseItemsAreAllShellsDisappears()
+        {
+            // a list left without any item with content must not render as an
+            // empty bullet list at all
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 4));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<ul id=\"shell-list\"><li> </li><li><input type=\"text\"></li></ul>"
+                + candidate
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.DoesNotContain("shell-list", article.Content);
+            Assert.DoesNotContain("<li", article.Content);
+        }
+
+        [Fact]
         public void TestDataTableWithHeaderInClassNameIsNotRemoved()
         {
             // Wikipedia data tables use class="wikitable sortable plainrowheaders":

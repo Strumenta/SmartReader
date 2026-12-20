@@ -39,6 +39,7 @@ Bug fixes:
 - Fixed issue #79, readability score was overwritten instead of accumulated when zero or negative, losing negative penalties (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
 - Fixed issue #80, invalid URL date segments (month 00 or 13, year 0000, day 00) threw ArgumentOutOfRangeException and the article was lost (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
 - Fixed issue #81, list ratio in conditional cleaning used integer division, so mostly-list blocks were incorrectly removed (thanks to [Mathew Newman](https://github.com/Thenewmanator15))
+- List items left without any content by the cleaning passes no longer survive as empty bullets, and lists left without any item with content are removed entirely; content inside data tables is exempt, as for the other cleaning passes (inspired by mozilla/readability issue #995)
 
 We also included fixes proposed from contributors upstream, but not yet merged in Readability. This is because upstream has become a bit slow in maintaining the project:
 

@@ -381,6 +381,8 @@ namespace SmartReader
         private static readonly string[] s_p_pre_article = { "p", "pre", "article" };
         private static readonly string[] s_img_picture_figure = { "img", "picture", "figure" };
         private static readonly string[] s_ul_ol = { "ul", "ol" };
+        private static readonly string[] s_li_ul_ol = { "li", "ul", "ol" };
+        private static readonly string[] s_listShellContentTags = { "img", "picture", "video", "audio", "svg", "table", "canvas", "math", "iframe", "object", "embed" };
         private static readonly string[] s_h1_h2 = { "h1", "h2" };
         private static readonly string[] s_h1_h2_h3_h4_h5_h6 = { "h1", "h2", "h3", "h4", "h5", "h6" };
         private static readonly string[] s_IMG_PICTURE = { "IMG", "PICTURE" };
@@ -1169,6 +1171,20 @@ namespace SmartReader
                         tableEl.Parent!.ReplaceChild(cell, tableEl);
                     }
                 }
+            }, token);
+
+            // Remove list items left without any content by the cleaning passes:
+            // the shell still renders as a meaningless bullet although nothing is
+            // left in it. Lists left without any item with content go as well.
+            // Items containing media or other content-bearing elements are kept
+            // even when they have no text. Content inside data tables is exempt,
+            // as for the other cleaning passes, so that tabular structure is
+            // preserved as picked.
+            NodeUtility.RemoveNodes(NodeUtility.GetAllNodesWithTag(articleContent, s_li_ul_ol), node =>
+            {
+                return node.TextContent.AsSpan().Trim().Length == 0
+                    && NodeUtility.GetAllNodesWithTag(node, s_listShellContentTags).Length == 0
+                    && !HasDataTableAncestor(node, nodeStates);
             }, token);
         }
 
