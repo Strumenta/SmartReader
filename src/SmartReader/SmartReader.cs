@@ -956,6 +956,40 @@ namespace SmartReader
             }
 
             NodeUtility.ReplaceNodeTags(doc.GetElementsByTagName("font"), "SPAN");
+
+            RemoveMediaWikiEditLinks(doc);
+        }
+
+        private static readonly string[] headingTagNames = { "h1", "h2", "h3", "h4", "h5", "h6" };
+
+        /// <summary>
+        /// MediaWiki (e.g. Wikipedia) puts "[edit]" links next to section headings,
+        /// either inside the heading (older markup) or as a sibling in the heading
+        /// wrapper (current markup). The link makes the wrapper look link-heavy, so
+        /// it can be removed together with the heading. Only headings are visited
+        /// here, so pages without them pay almost nothing.
+        /// </summary>
+        private static void RemoveMediaWikiEditLinks(IHtmlDocument doc)
+        {
+            static bool IsEditSection(IElement node) =>
+                (" " + node.ClassName + " ").Contains(" mw-editsection ");
+
+            static void RemoveEditSections(IElement container)
+            {
+                foreach (var child in container.Children.ToArray())
+                {
+                    if (IsEditSection(child))
+                        container.RemoveChild(child);
+                }
+            }
+
+            var headings = NodeUtility.GetAllNodesWithTag(doc.DocumentElement, headingTagNames);
+            foreach (var heading in headings)
+            {
+                RemoveEditSections(heading);
+                if (heading.ParentElement is not null)
+                    RemoveEditSections(heading.ParentElement);
+            }
         }
 
         /// <summary>

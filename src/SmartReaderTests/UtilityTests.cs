@@ -174,6 +174,48 @@ namespace SmartReaderTests
         }
 
         [Fact]
+        public void TestMediaWikiHeadingSurvivesEditSectionLink()
+        {
+            // MediaWiki wraps headings in a div that also contains the [edit] link;
+            // the link makes the wrapper link-heavy, so the heading is removed with
+            // it - single-word headings especially (upstream issues #986, #998)
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 4));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<div class=\"mw-heading mw-heading2\"><h2>Early life</h2><span class=\"mw-editsection\"><a href=\"https://localhost/w/index.php?title=Test&amp;action=edit\">edit</a></span></div>"
+                + candidate
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("Early life", article.Content);
+            Assert.DoesNotContain("editsection", article.Content);
+        }
+
+        [Fact]
+        public void TestMediaWikiEditSectionInsideHeadingIsRemoved()
+        {
+            // older MediaWiki markup puts the edit link inside the heading itself
+            var longParagraph = $"<p>{new string('y', 300)}</p>";
+            var candidate = string.Concat(Enumerable.Repeat(longParagraph, 4));
+
+            var html = "<html><head><title>A plain test article title here</title></head><body><div>"
+                + candidate
+                + "<h2>Legacy markup<span class=\"mw-editsection\"><a href=\"https://localhost/edit\">edit</a></span></h2>"
+                + candidate
+                + "</div></body></html>";
+
+            var article = Reader.ParseArticle("https://localhost/story", text: html);
+
+            Assert.True(article.Completed, string.Join(" | ", article.Errors.Select(e => e.Message)));
+            Assert.Contains("Legacy markup", article.Content);
+            Assert.DoesNotContain("editsection", article.Content);
+        }
+
+        [Fact]
         public void TestDataTableWithHeaderInClassNameIsNotRemoved()
         {
             // Wikipedia data tables use class="wikitable sortable plainrowheaders":
