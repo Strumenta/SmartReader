@@ -9,17 +9,16 @@ name: Docs
 #   documentation repository only, with Contents: read-write
 # - DOCS_REPO variable: the documentation repository in owner/name form
 
+# Triggered by version tags only, so the published root documentation always
+# matches the latest released package. Documentation for the development
+# branch is readable directly on GitHub; publishing it would describe
+# unreleased APIs to consumers of the released package. workflow_dispatch
+# remains as a deliberate escape hatch (e.g. to refresh the site structure
+# itself, as opposed to the content).
 on:
   push:
-    branches: [master]
-    paths:
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'SECURITY.md'
-      - 'LICENSE.txt'
-      - 'docfx_project/**'
-      - 'src/SmartReader/**/*.cs'
-      - '.github/workflows/docs.yml'
+    tags:
+      - '*.*.*'
   workflow_dispatch:
 
 permissions:
