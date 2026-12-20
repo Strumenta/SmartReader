@@ -96,6 +96,10 @@ namespace SmartReaderTests
         [Theory]
         [InlineData("Foo Bar Baz Qux / Site Name", "Foo Bar Baz Qux")]
         [InlineData("Site | Alpha Beta Gamma Delta Epsilon", "Alpha Beta Gamma Delta Epsilon")]
+        // an unspaced hyphen inside the first part is not a separator:
+        // the fallback must skip to the first *spaced* separator instead
+        [InlineData("Wi-Fi Guide | Lorem ipsum dolor sit amet", "Lorem ipsum dolor sit amet")]
+        [InlineData("T-Mobile News - Why the network was down on Tuesday", "Why the network was down on Tuesday")]
         public void TestGetArticleTitleSeparatorCleanup(string title, string expected)
         {
             var parser = new HtmlParser(new HtmlParserOptions());

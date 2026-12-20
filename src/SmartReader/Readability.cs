@@ -365,16 +365,18 @@ namespace SmartReader
             {
                 titleHadHierarchicalSeparators = Regex.IsMatch(curTitle, @"\s[\\\/>»]\s", RegexOptions.None, NodeUtility.RegexMatchTimeout);
 
-                Match lastSeparator = Regex.Matches(origTitle, $"\\s[{titleSeparators}]\\s", RegexOptions.IgnoreCase, NodeUtility.RegexMatchTimeout)
-                    .Cast<Match>().LastOrDefault();
+                var separators = Regex.Matches(origTitle, $"\\s[{titleSeparators}]\\s", RegexOptions.IgnoreCase, NodeUtility.RegexMatchTimeout)
+                    .Cast<Match>().ToArray();
+                Match lastSeparator = separators.LastOrDefault();
 
                 // If a separator was found, get its index and return the substring.
                 curTitle = lastSeparator != null ? origTitle.Substring(0, lastSeparator.Index) : origTitle;
 
-                // If the resulting title is too short, remove the first part instead:
-                if (wordCount(curTitle) < 3)
-                    curTitle = Regex.Replace(origTitle, $"^[^{titleSeparators}]*[{titleSeparators}]",
-                        "", RegexOptions.IgnoreCase, NodeUtility.RegexMatchTimeout);
+                // If the resulting title is too short, remove the first part instead.
+                // The first part ends at the first *spaced* separator: an unspaced
+                // hyphen inside a word (Wi-Fi, T-Mobile) is not a separator
+                if (wordCount(curTitle) < 3 && separators.FirstOrDefault() is Match firstSeparator)
+                    curTitle = origTitle.Substring(firstSeparator.Index + firstSeparator.Length);
             }
             else if (curTitle.Contains(": "))
             {
