@@ -35,7 +35,7 @@ If the extraction fails, the returned `Article` object will have the `IsReadable
 The content of the article is unstyled, but it is wrapped in a `div` with the id `readability-content` which you can style yourself.
 
 > [!WARNING]
-> `Article.Content` is **not sanitized**. Active content and dangerous URI schemes from the source page can survive in it. If you render the HTML anywhere, sanitize it first with an allowlist-based sanitizer such as [HtmlSanitizer](https://github.com/mganss/HtmlSanitizer) — see [Security of Untrusted Input](README.md#security-of-untrusted-input).
+> `Article.Content` is **not sanitized**. Active content and dangerous URI schemes from the source page can survive in it. If you render the HTML anywhere, sanitize it first with an allowlist-based sanitizer such as [HtmlSanitizer](https://github.com/mganss/HtmlSanitizer) — see [Security of Untrusted Input](SECURITY.md#security-of-untrusted-input).
 
 The library attempts to detect the correct encoding of the text, provided the correct tags are present.
 
