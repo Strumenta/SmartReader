@@ -20,6 +20,7 @@ namespace SmartReader
     /// </summary>
     internal static class Readability
     {
+        private static readonly Regex RE_Normalize = new Regex(@"\s{2,}", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
         private static readonly Regex RE_Tokenize = new Regex(@"\W+", RegexOptions.IgnoreCase | RegexOptions.Compiled, NodeUtility.RegexMatchTimeout);
 
         private static readonly Regex RE_UrlDate = new Regex("/(?<year>[0-9]{4})/(?<month>[0-9]{2})/((?<day>[0-9]{2})/)?",
@@ -265,222 +266,6 @@ namespace SmartReader
 
         private static readonly char[] titleSeparators = { '|', '-', '»', '/', '>' };
 
-        private static string RemoveSiteNameSuffix(string title, string siteName)
-        {
-            StringBuilder? result = null;
-            var copyPosition = 0;
-            var lineStart = 0;
-
-            while (lineStart <= title.Length)
-            {
-                var lineEnd = title.IndexOf('\n', lineStart);
-                if (lineEnd < 0)
-                    lineEnd = title.Length;
-
-                var lastCaptureEnd = -1;
-                var searchStart = lineStart;
-                while (searchStart < lineEnd)
-                {
-                    var index = title.IndexOf(siteName, searchStart, StringComparison.OrdinalIgnoreCase);
-                    if (index < 0 || index + siteName.Length > lineEnd)
-                        break;
-
-                    if (index - 3 >= lineStart
-                        && title[index - 3] == ' '
-                        && IsCleanTitleSeparator(title[index - 2])
-                        && title[index - 1] == ' ')
-                    {
-                        lastCaptureEnd = index - 3;
-                    }
-
-                    searchStart = index + 1;
-                }
-
-                if (lastCaptureEnd >= 0)
-                {
-                    result ??= new StringBuilder(title.Length);
-                    result.Append(title, copyPosition, lineStart - copyPosition);
-                    result.Append(title, lineStart, lastCaptureEnd - lineStart);
-                    copyPosition = lineEnd;
-                }
-
-                if (lineEnd == title.Length)
-                    break;
-
-                lineStart = lineEnd + 1;
-            }
-
-            if (result is null)
-                return title;
-
-            result.Append(title, copyPosition, title.Length - copyPosition);
-            return result.ToString();
-        }
-
-        private static bool IsCleanTitleSeparator(char value)
-        {
-            return value is '|' or '-' or '\\' or '/' or '>' or '»';
-        }
-
-        private static bool IsArticleTitleSeparator(char value)
-        {
-            return value is '|' or '-' or '–' or '—' or '\\' or '/' or '>' or '»';
-        }
-
-        private static bool IsHierarchicalTitleSeparator(char value)
-        {
-            return value is '\\' or '/' or '>' or '»';
-        }
-
-        private static bool HasSpacedTitleSeparator(string value, bool hierarchicalOnly)
-        {
-            return FindSpacedTitleSeparators(value, hierarchicalOnly) >= 0;
-        }
-
-        private static int FindSpacedTitleSeparators(string value, bool hierarchicalOnly, bool findLast = false)
-        {
-            var result = -1;
-            var position = 0;
-
-            while (position + 2 < value.Length)
-            {
-                var separator = value[position + 1];
-                var isSeparator = hierarchicalOnly
-                    ? IsHierarchicalTitleSeparator(separator)
-                    : IsArticleTitleSeparator(separator);
-
-                if (char.IsWhiteSpace(value[position])
-                    && isSeparator
-                    && char.IsWhiteSpace(value[position + 2]))
-                {
-                    result = position;
-                    if (!findLast)
-                        return result;
-
-                    position += 3;
-                }
-                else
-                {
-                    position++;
-                }
-            }
-
-            return result;
-        }
-
-        private static string RemoveSpacedTitleSeparators(string value)
-        {
-            StringBuilder? result = null;
-            var copyPosition = 0;
-            var position = 0;
-
-            while (position + 2 < value.Length)
-            {
-                if (char.IsWhiteSpace(value[position])
-                    && IsArticleTitleSeparator(value[position + 1])
-                    && char.IsWhiteSpace(value[position + 2]))
-                {
-                    result ??= new StringBuilder(value.Length);
-                    result.Append(value, copyPosition, position - copyPosition);
-                    position += 3;
-                    copyPosition = position;
-                }
-                else
-                {
-                    position++;
-                }
-            }
-
-            if (result is null)
-                return value;
-
-            result.Append(value, copyPosition, value.Length - copyPosition);
-            return result.ToString();
-        }
-
-        private static string RemoveFirstTitleSegment(string value)
-        {
-            // mirrors the regex ^[^sep]*[sep]: the first run of non-separator
-            // characters plus exactly one separator after it, so the first
-            // segment of the title is dropped along with its trailing separator
-            var position = 0;
-            while (position < value.Length && !IsArticleTitleSeparator(value[position]))
-                position++;
-
-            if (position >= value.Length)
-                return value;
-
-            return value.Substring(position + 1);
-        }
-
-        private static int TitleWordCount(string value)
-        {
-            var count = 1;
-            var inWhitespace = false;
-
-            foreach (var character in value)
-            {
-                if (char.IsWhiteSpace(character))
-                {
-                    if (!inWhitespace)
-                    {
-                        count++;
-                        inWhitespace = true;
-                    }
-                }
-                else
-                {
-                    inWhitespace = false;
-                }
-            }
-
-            return count;
-        }
-
-        private static string NormalizeWhitespaceRuns(string value)
-        {
-            var firstRun = -1;
-            for (var i = 0; i + 1 < value.Length; i++)
-            {
-                if (char.IsWhiteSpace(value[i]) && char.IsWhiteSpace(value[i + 1]))
-                {
-                    firstRun = i;
-                    break;
-                }
-            }
-
-            if (firstRun < 0)
-                return value;
-
-            var result = new StringBuilder(value.Length);
-            result.Append(value, 0, firstRun);
-
-            var position = firstRun;
-            while (position < value.Length)
-            {
-                if (char.IsWhiteSpace(value[position]))
-                {
-                    var runEnd = position + 1;
-                    while (runEnd < value.Length && char.IsWhiteSpace(value[runEnd]))
-                        runEnd++;
-
-                    if (runEnd - position > 1)
-                        result.Append(' ');
-                    else
-                        result.Append(value[position]);
-
-                    position = runEnd;
-                }
-                else
-                {
-                    result.Append(value[position]);
-                    position++;
-                }
-            }
-
-            return result.ToString();
-        }
-
         /// <summary>
         /// Clean the article title found in a tag
         /// </summary>
@@ -495,10 +280,11 @@ namespace SmartReader
             if (!string.IsNullOrEmpty(siteName) && title.IndexOfAny(titleSeparators) != -1)
             {
                 // we eliminate the text after the separator only if it is the site name
-                title = RemoveSiteNameSuffix(title, siteName!);
+                title = Regex.Replace(title, $"(.*) [\\|\\-\\\\/>»] {Regex.Escape(siteName)}.*", "$1",
+                    RegexOptions.IgnoreCase, NodeUtility.RegexMatchTimeout);
             }
 
-            title = NormalizeWhitespaceRuns(title);
+            title = RE_Normalize.Replace(title, " ");
 
             return title;
         }
@@ -570,22 +356,25 @@ namespace SmartReader
 
             static int wordCount(string str)
             {
-                return TitleWordCount(str);
+                return Regex.Split(str, @"\s+", RegexOptions.None, NodeUtility.RegexMatchTimeout).Length;
             }
 
             // If there's a separator in the title, first remove the final part
-            if (HasSpacedTitleSeparator(curTitle, false))
+            const string titleSeparators = @"\|\-–—\\\/>»";
+            if (Regex.IsMatch(curTitle, $"\\s[{titleSeparators}]\\s", RegexOptions.None, NodeUtility.RegexMatchTimeout))
             {
-                titleHadHierarchicalSeparators = HasSpacedTitleSeparator(curTitle, true);
+                titleHadHierarchicalSeparators = Regex.IsMatch(curTitle, @"\s[\\\/>»]\s", RegexOptions.None, NodeUtility.RegexMatchTimeout);
 
-                var lastSeparatorIndex = FindSpacedTitleSeparators(origTitle, false, true);
+                Match lastSeparator = Regex.Matches(origTitle, $"\\s[{titleSeparators}]\\s", RegexOptions.IgnoreCase, NodeUtility.RegexMatchTimeout)
+                    .Cast<Match>().LastOrDefault();
 
                 // If a separator was found, get its index and return the substring.
-                curTitle = lastSeparatorIndex >= 0 ? origTitle.Substring(0, lastSeparatorIndex) : origTitle;
+                curTitle = lastSeparator != null ? origTitle.Substring(0, lastSeparator.Index) : origTitle;
 
                 // If the resulting title is too short, remove the first part instead:
                 if (wordCount(curTitle) < 3)
-                    curTitle = RemoveFirstTitleSegment(origTitle);
+                    curTitle = Regex.Replace(origTitle, $"^[^{titleSeparators}]*[{titleSeparators}]",
+                        "", RegexOptions.IgnoreCase, NodeUtility.RegexMatchTimeout);
             }
             else if (curTitle.Contains(": "))
             {
@@ -617,7 +406,7 @@ namespace SmartReader
                     curTitle = NodeUtility.GetInnerText(hOnes.GetItemByIndex(0));
             }
 
-            curTitle = NormalizeWhitespaceRuns(curTitle.Trim());
+            curTitle = RE_Normalize.Replace(curTitle.Trim(), " ");
 
             // If we now have 4 words or fewer as our title, and either no
             // 'hierarchical' separators (\, /, > or ») were found in the original
@@ -627,7 +416,7 @@ namespace SmartReader
             if (curTitleWordCount <= 4 && (
                     !titleHadHierarchicalSeparators ||
                     curTitleWordCount !=
-                    wordCount(RemoveSpacedTitleSeparators(origTitle)) - 1))
+                    wordCount(Regex.Replace(origTitle, @"\s[" + titleSeparators + @"]\s", "", RegexOptions.IgnoreCase, NodeUtility.RegexMatchTimeout)) - 1))
             {
                 curTitle = origTitle;
             }
