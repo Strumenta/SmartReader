@@ -34,11 +34,11 @@ namespace SmartReader
         // removed by readability when put into paragraphs, so we ignore them here.
         private static readonly string[] phrasingElems = {
           // "CANVAS", "IFRAME", "SVG", "VIDEO",
-            "ABBR", "AUDIO", "B", "BDO", "BR", "BUTTON", "CITE", "CODE", "DATA",
+            "ABBR", "AUDIO", "B", "BDI", "BDO", "BR", "BUTTON", "CITE", "CODE", "DATA",
             "DATALIST", "DFN", "EM", "EMBED", "I", "IMG", "INPUT", "KBD", "LABEL",
             "MARK", "MATH", "METER", "NOSCRIPT", "OBJECT", "OUTPUT", "PROGRESS", "Q",
-            "RUBY", "SAMP", "SCRIPT", "SELECT", "SMALL", "SPAN", "STRONG", "SUB",
-            "SUP", "TEXTAREA", "TIME", "VAR", "WBR"
+            "RUBY", "S", "SAMP", "SCRIPT", "SELECT", "SMALL", "SPAN", "STRONG", "SUB",
+            "SUP", "TEXTAREA", "TIME", "U", "VAR", "WBR"
         };
 
         public static readonly string[] TextishTags = new [] { "SPAN", "LI", "TD" }.Concat(divToPElems).ToArray();

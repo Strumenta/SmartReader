@@ -142,6 +142,20 @@ namespace SmartReaderTests
             Assert.True(NodeUtility.LooksLikeLazyImageSrcset("photo.jpg 2x"));
         }
 
+        [Theory]
+        // S, BDI and U are HTML5 phrasing content: without them a paragraph
+        // containing them can be split around the element (upstream issue #997)
+        [InlineData("s")]
+        [InlineData("bdi")]
+        [InlineData("u")]
+        public void TestStrikethroughBdiUnderlineArePhrasingContent(string tag)
+        {
+            var parser = new HtmlParser(new HtmlParserOptions());
+            var doc = parser.ParseDocument($"<html><body><{tag}>text</{tag}></body></html>");
+
+            Assert.True(NodeUtility.IsPhrasingContent(doc.QuerySelector(tag)!));
+        }
+
         [Fact]
         public void TestStyleWithMultipleVisibilityTermsReturnsCorrectVisibility()
         {
