@@ -1132,6 +1132,8 @@ namespace SmartReader
             CleanConditionally(articleContent, "ul", token, nodeStates);
             CleanConditionally(articleContent, "div", token, nodeStates);
 
+            ReplaceOrphanedTableParts(articleContent);
+
             // replace H1 with H2 as H1 should be only title that is displayed separately
             NodeUtility.ReplaceNodeTags(articleContent.GetElementsByTagName("h1"), "h2", token);
 
@@ -1735,6 +1737,28 @@ namespace SmartReader
                         parentOfTopCandidate = parentOfTopCandidate.ParentElement!;
                     }
 
+                    // Rows are meaningless without their table, so if the top candidate is
+                    // a part of a data table, use the whole table instead. Nested tables hint
+                    // at a layout table, even if they make it look like a data table.
+                    MarkDataTables(page, token, nodeStates);
+                    if (topCandidate.TagName is "THEAD" or "TBODY" or "TFOOT" or "TR")
+                    {
+                        var table = topCandidate;
+                        while (table is not null && table.TagName is not "TABLE")
+                            table = table.ParentElement;
+
+                        if (table is not null
+                            && nodeStates.IsDataTable(table)
+                            && table.GetElementsByTagName("table").Length == 0)
+                        {
+                            if (!nodeStates.HasInitializedScore(table))
+                                InitializeNode(table, nodeStates);
+
+                            nodeStates.SetScore(table, Math.Max(nodeStates.GetScore(table), nodeStates.GetScore(topCandidate)));
+                            topCandidate = table;
+                        }
+                    }
+
                     // If the top candidate is the only child, use parent instead. This will help sibling
                     // joining logic when adjacent content is actually located in parent's sibling node.
                     parentOfTopCandidate = topCandidate.ParentElement!;
@@ -1806,10 +1830,13 @@ namespace SmartReader
 
                     if (append)
                     {
-                        if (!alterToDivExceptions.Contains(sibling.NodeName))
+                        if (!alterToDivExceptions.Contains(sibling.NodeName)
+                            && !nodeStates.IsDataTable(sibling))
                         {
                             // We have a node that isn't a common block level element, like a form or td tag.
                             // Turn it into a div so it doesn't get filtered out later by accident.
+                            // Data tables keep their table element: renaming it to div would
+                            // orphan the rows and cells inside it.
 
                             sibling = NodeUtility.SetNodeTag(sibling, "DIV");
                         }
@@ -2159,6 +2186,31 @@ namespace SmartReader
         /// similar checks as
         /// https://searchfox.org/mozilla-central/rev/f82d5c549f046cb64ce5602bfd894b7ae807c8f8/accessible/generic/TableAccessible.cpp#19
         /// </summary>
+        // Elements that are only valid inside a table.
+        private static readonly string[] tableRowContainers = { "THEAD", "TBODY", "TFOOT", "TR" };
+        private static readonly string[] tableCells = { "CAPTION", "TH", "TD" };
+
+        /// <summary>
+        /// Replace table rows and cells that are no longer inside a table, because
+        /// only a part of their table was picked, or the table was turned into a div.
+        /// Left alone, they would be invalid markup that browsers drop when the
+        /// output is parsed again.
+        /// </summary>
+        private void ReplaceOrphanedTableParts(IElement articleContent)
+        {
+            foreach (var node in NodeUtility.GetAllNodesWithTag(articleContent, tableRowContainers).ToArray())
+            {
+                if (!HasAncestorTag(node, "table", -1))
+                    NodeUtility.SetNodeTag(node, "DIV");
+            }
+
+            foreach (var node in NodeUtility.GetAllNodesWithTag(articleContent, tableCells).ToArray())
+            {
+                if (!HasAncestorTag(node, "table", -1))
+                    NodeUtility.SetNodeTag(node, node.ChildNodes.All(NodeUtility.IsPhrasingContent) ? "P" : "DIV");
+            }
+        }
+
         private void MarkDataTables(IElement root, CancellationToken token, ReadabilityNodeStates nodeStates)
         {
             var tables = root.GetElementsByTagName("table");
