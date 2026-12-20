@@ -1,7 +1,7 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 0.13.0 - 2026/12/20
 
 Security hardening and performance work for processing untrusted documents. See the updated [SECURITY.md](SECURITY.md) for the new guidance on the three usage patterns.
 
